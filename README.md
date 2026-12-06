@@ -43,22 +43,17 @@
 
 安装 [Sidebery](https://addons.mozilla.org/en-US/firefox/addon/sidebery/)（也兼容 Tree Style Tab / Tab Center Reborn）。默认配置通过 `user.js` 中的 `uc.tweak.hide-tabs-bar` 配合 `chrome/css/tweaks/hide-tabs-bar.css` 在 Sidebery 打开时隐藏原生水平标签栏；如需保留原生标签栏，将 `user.js` 中 `uc.tweak.hide-tabs-bar` 设为 `false` 即可。
 
-### 2. 一键部署（推荐，自动备份旧配置）
-
-在 Firefox 地址栏打开 `about:profiles`，找到默认配置的 **根目录（Root Directory）** 路径，执行：
+### 2. 一键部署与重启（推荐，自动发现 `default-release` 并备份旧配置）
 
 ```bash
-# 先预览变更（不写入任何文件）
-node scripts/deploy.mjs --profile "<你的Profile根目录>" --dry-run
+# 先预览变更（自动发现 default-release Profile，不写入任何文件）
+node scripts/deploy.mjs --clear-cache --restart --dry-run
 
-# 正式部署 chrome/ 与 user.js（默认 copy 模式，自动时间戳备份旧文件）
-node scripts/deploy.mjs --profile "<你的Profile根目录>"
+# 一键部署 chrome/ + user.js，清理 startupCache 并优雅重启 Firefox
+node scripts/deploy.mjs --clear-cache --restart
 
-# 如需同时部署 program/ 到 Firefox 安装目录：
-# macOS:
-node scripts/deploy.mjs --profile "<你的Profile根目录>" --program "/Applications/Firefox.app/Contents/Resources"
-# Windows:
-node scripts/deploy.mjs --profile "<你的Profile根目录>" --program "C:\Program Files\Mozilla Firefox"
+# 如需指定非默认 Profile 或同时同步 program/ 到 Firefox 安装目录：
+node scripts/deploy.mjs --profile "<你的Profile根目录>" --program --clear-cache --restart
 ```
 
 > **macOS 提示**：请保持默认 `--mode copy`。Firefox 内容进程沙盒会阻止跨软链读取 Profile 目录外的 `chrome/userContent.css`（报错 `0x80520015`）。
