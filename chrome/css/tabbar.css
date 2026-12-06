@@ -59,7 +59,7 @@
   --uc-toolbarbutton-block-margin: 3px;
   --uc-toolbarbutton-tab-gap: 6px;
 
-  padding-inline-start: 8px !important;
+  padding-inline: 8px !important;
   box-shadow: var(--uc-titlebar-shadow) !important;
 }
 
@@ -118,6 +118,17 @@
   & #tabbrowser-tabs[hasadjacentnewtabbutton][overflow] ~ #new-tab-button > .toolbarbutton-icon {
     padding: var(--toolbarbutton-inner-padding) !important;
     width: calc(2 * var(--toolbarbutton-inner-padding) + 16px) !important;
+    height: calc(2 * var(--toolbarbutton-inner-padding) + 16px) !important;
+  }
+
+  & #alltabs-button {
+    margin-inline-start: 4px !important;
+
+    & > .toolbarbutton-badge-stack {
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+    }
   }
 
   & #TabsToolbar-customization-target {

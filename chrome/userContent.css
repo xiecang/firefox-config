@@ -3,3 +3,6 @@
 
 /** Custom Newtab Styles *******************************************************/
 @import url("css/newtab.css");
+
+/** Sidebery Collapsed Icon-Only & ATBC Styles *********************************/
+@import url("css/sidebery-content.css");

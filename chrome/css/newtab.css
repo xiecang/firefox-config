@@ -4,13 +4,26 @@
   @version      2026-12-06
 */
 
-/* ===================================== 背景美化 ===================================== */
+/* ===================================== 新标签页美化 ===================================== */
 
 @-moz-document url-prefix(about:newtab), url-prefix(about:home) {
-
     /* 隐藏 Firefox Logo */
     .logo-and-wordmark {
         display: none !important;
+    }
+
+    /* 背景图片 + 离线/慢网渐变兜底（防止白屏闪烁） */
+    body {
+        background-color: light-dark(#e9edf4, #1b1d24) !important;
+        background-image:
+            url("https://api.xiecang.cc/v1/bing"),
+            light-dark(
+                linear-gradient(135deg, #eef2f7 0%, #dce4f2 50%, #e7ecf5 100%),
+                linear-gradient(135deg, #1b1d24 0%, #232733 50%, #191c24 100%)
+            ) !important;
+        background-size: cover !important;
+        background-position: center !important;
+        background-attachment: fixed !important;
     }
 
     /* 图标文字调整 */
@@ -25,6 +38,11 @@
         margin-left: -25px !important;
     }
 
+    .top-site-outer {
+        border-radius: 16px !important;
+        transition: background-color 180ms ease, transform 180ms ease !important;
+    }
+
     .top-site-outer .top-site-inner > a {
         padding: 20px 16px 4px !important;
         margin-bottom: -10px !important;
@@ -35,44 +53,44 @@
         display: none !important;
     }
 
-    /* 背景图片 */
-    body {
-        background-image: url("https://api.xiecang.cc/v1/bing") !important;
-        background-size: cover !important;
-        background-position: center !important;
-    }
-
+    /* 现代微毛玻璃悬停卡片 */
     .top-site-outer:is(.active, :focus, :hover) {
-        background: rgba(0, 0, 0, 0.1) !important;
+        background: rgba(255, 255, 255, 0.24) !important;
+        backdrop-filter: blur(12px) !important;
+        transform: translateY(-2px);
     }
 
     body[lwt-newtab-brighttext] .top-site-outer:is(.active, :focus, :hover) {
-        background: rgba(180, 180, 180, 0.1) !important;
+        background: rgba(255, 255, 255, 0.12) !important;
     }
 
-    /* 文字添加阴影 */
+    /* 文字添加柔和阴影 */
     body[lwt-newtab-darktext] .title {
-        color: black !important;
-        font-weight: 400 !important;
-        text-shadow: 1px 1px 1px rgba(255, 255, 255, 0.5) !important;
+        color: #111317 !important;
+        font-weight: 500 !important;
+        text-shadow: 0 1px 2px rgba(255, 255, 255, 0.65) !important;
     }
 
     body[lwt-newtab-brighttext] .title {
-        color: white !important;
-        font-weight: 400 !important;
-        text-shadow: 1px 1px 1px rgba(0, 0, 0, 0.8) !important;
+        color: #ffffff !important;
+        font-weight: 500 !important;
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75) !important;
     }
 
-    /* 图标圆角 */
+    /* 图标圆角与轻阴影 */
     .top-site-outer .tile .icon-wrapper,
     .top-site-outer .tile,
     .rich-icon,
     .icon-wrapper {
-        border-radius: 25% !important;
+        border-radius: 24% !important;
         opacity: 1 !important;
         width: 76px !important;
         height: 76px !important;
         border: none !important;
+    }
+
+    .top-site-outer .tile {
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14) !important;
     }
 
     /* 搜索框距离调整 */

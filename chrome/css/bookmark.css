@@ -88,13 +88,31 @@ menu[container="true"][class="menu-iconic bookmark-item"]:-moz-lwtheme-brighttex
     justify-content: center !important;
 }
 
+/* 可选：书签栏自动隐藏 + 悬停工具栏平滑下拉（通过 user_pref("uc.tweak.autohide-bookmarks", true) 开启） */
+@media -moz-pref("uc.tweak.autohide-bookmarks") {
+    #navigator-toolbox:not(:hover, :focus-within) #PersonalToolbar:not([customizing]) {
+        max-height: 0 !important;
+        min-height: 0 !important;
+        padding-block: 0 !important;
+        opacity: 0 !important;
+        overflow: hidden !important;
+        pointer-events: none !important;
+    }
+
+    #PersonalToolbar:not([customizing]) {
+        max-height: 36px;
+        opacity: 1;
+        transition: max-height 180ms cubic-bezier(0.2, 0, 0, 1), opacity 160ms ease, padding-block 180ms ease !important;
+    }
+}
+
 
 /*深色模式下菜单字体减淡*/
-:-moz-lwtheme-brighttext#PlacesToolbarItems {
+:root[brighttext] #PlacesToolbarItems {
     opacity: 0.9 !important;
 }
 
-:-moz-lwtheme-brighttext#PlacesToolbarItems:hover {
+:root[brighttext] #PlacesToolbarItems:hover {
     opacity: 1 !important;
 }
 
@@ -107,7 +125,7 @@ menu[container="true"][class="menu-iconic bookmark-item"]:-moz-lwtheme-brighttex
 [id="placesContext_openBookmarkLinks:tabs"],
 [id="placesContext_openBookmarkContainer:tabs"],
 #_bc21b9a1-3ad6-4b00-bca4-ef5b7e21253b_-menuitem-_BTH {
-    -moz-box-ordinal-group: 0 !important;
+    order: -1 !important;
 }
 
 

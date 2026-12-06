@@ -1,0 +1,112 @@
+/* =============================================================================
+ * Safari-Style Adaptive Theme Integration (Adaptive Tab Bar Colour / lwtheme)
+ * Works seamlessly with https://addons.mozilla.org/firefox/addon/adaptive-tab-bar-colour/
+ * Falls back transparently to default neutral + per-site brand tabs when ATBC is off
+ * ============================================================================= */
+
+/* Replace abrupt Firefox theme swap with Safari-like silky color morphing */
+:root {
+  --ext-theme-background-transition: none !important;
+  --inactive-window-transition: none !important;
+}
+
+@media not (prefers-reduced-motion) {
+  #navigator-toolbox,
+  #TabsToolbar,
+  #nav-bar,
+  #PersonalToolbar,
+  #browser,
+  #sidebar-box,
+  #sidebar-header,
+  #sidebar,
+  findbar,
+  .tab-background,
+  .urlbar-background {
+    transition:
+      background-color 350ms cubic-bezier(0, 0, 0, 1),
+      border-color 350ms cubic-bezier(0, 0, 0, 1),
+      color 250ms ease !important;
+  }
+}
+
+/* When Adaptive Tab Bar Colour (or any dynamic [lwtheme]) is active */
+:root[lwtheme] {
+  /* Let ATBC's dynamic webpage color flow cleanly across tabs, navbar, bookmarks & sidebar */
+  & #navigator-toolbox,
+  & #TabsToolbar {
+    background-color: var(--lwt-accent-color) !important;
+  }
+
+  & #nav-bar,
+  & #PersonalToolbar,
+  & #browser {
+    background-color: var(--toolbar-bgcolor, var(--lwt-accent-color)) !important;
+  }
+
+  & #sidebar-box,
+  & #sidebar-header,
+  & #sidebar {
+    --sidebar-background-color: var(--toolbar-bgcolor, var(--lwt-accent-color)) !important;
+    --sidebar-text-color: var(--toolbar-color, var(--lwt-text-color)) !important;
+    background-color: var(--sidebar-background-color) !important;
+    color: var(--sidebar-text-color) !important;
+  }
+
+  /* Active tab adopts live webpage color cleanly without conflicting with hardcoded domain gradients */
+  & #tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab[visuallyselected] > .tab-stack > .tab-background:is([selected], [multiselected]) {
+    background: var(--tab-selected-bgcolor, var(--toolbar-bgcolor)) !important;
+    --uc-tab-corner-bg: var(--tab-selected-bgcolor, var(--toolbar-bgcolor));
+    --uc-tab-corner-outline: color-mix(in srgb, currentColor 9%, transparent);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, currentColor 8%, transparent),
+      0 -2px 8px rgb(0 0 0 / 0.06) !important;
+  }
+
+  /* Preserve Multi-Account Container left aura harmoniously on top of ATBC */
+  & #tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab[usercontextid][visuallyselected] > .tab-stack > .tab-background:is([selected], [multiselected]) {
+    background:
+      radial-gradient(
+        ellipse 40% 74% at 6px 50%,
+        color-mix(in srgb, var(--identity-tab-color, var(--identity-icon-color)) 24%, transparent) 0%,
+        transparent 100%
+      ),
+      var(--tab-selected-bgcolor, var(--toolbar-bgcolor)) !important;
+  }
+
+  /* Translucent Safari-style pill URL bar that harmonizes with any webpage hue */
+  & #urlbar:not([focused], [open], [popover-open]) > .urlbar-background {
+    background-color: color-mix(in srgb, currentColor 8%, var(--toolbar-bgcolor, transparent)) !important;
+    border-color: color-mix(in srgb, currentColor 11%, transparent) !important;
+  }
+
+  & #urlbar:not([focused], [open], [popover-open]):hover > .urlbar-background {
+    background-color: color-mix(in srgb, currentColor 12%, var(--toolbar-bgcolor, transparent)) !important;
+    border-color: color-mix(in srgb, currentColor 16%, transparent) !important;
+  }
+
+  & #urlbar:is([focused], [open], [popover-open]) > .urlbar-background {
+    background-color: var(--toolbar-field-background-color-focus, var(--toolbar-bgcolor)) !important;
+  }
+
+  /* Keep arrow panels (Extensions, AppMenu, All-Tabs) and context menus on crisp neutral elevation
+     instead of ATBC's muddy darkened gray popup tint */
+  & :is(panel[type="arrow"], #unified-extensions-panel, #appMenu-popup, #customizationui-widget-panel, menupopup) {
+    --arrowpanel-background: light-dark(#ffffff, #2c2f36) !important;
+    --panel-background-color: light-dark(#ffffff, #2c2f36) !important;
+    --arrowpanel-color: light-dark(#1a1d21, #f2f4f8) !important;
+    --panel-text-color: light-dark(#1a1d21, #f2f4f8) !important;
+    --arrowpanel-border-color: light-dark(rgb(0 0 0 / 0.09), rgb(255 255 255 / 0.12)) !important;
+    --panel-border-color: light-dark(rgb(0 0 0 / 0.09), rgb(255 255 255 / 0.12)) !important;
+    --arrowpanel-dimmed: light-dark(rgb(0 0 0 / 0.065), rgb(255 255 255 / 0.09)) !important;
+    --arrowpanel-dimmed-further: light-dark(rgb(0 0 0 / 0.11), rgb(255 255 255 / 0.15)) !important;
+  }
+}
+
+/* Follow ATBC's detected page light/dark scheme cleanly for popups */
+:root[lwtheme][lwt-popup="light"] :is(panel[type="arrow"], #unified-extensions-panel, #appMenu-popup, #customizationui-widget-panel, menupopup) {
+  color-scheme: light !important;
+}
+
+:root[lwtheme][lwt-popup="dark"] :is(panel[type="arrow"], #unified-extensions-panel, #appMenu-popup, #customizationui-widget-panel, menupopup) {
+  color-scheme: dark !important;
+}

@@ -334,7 +334,8 @@ menuitem[anonid="paste-and-go"] {
 }
 
 #downloadsHistory .button-text,
-.subviewbutton > .toolbarbutton-text {
+#appMenu-multiView .subviewbutton > .toolbarbutton-text,
+#allTabsMenu-allTabsView .subviewbutton > .toolbarbutton-text {
     padding-inline-start: 0 !important;
 }
 
@@ -374,12 +375,12 @@ menuitem[anonid="paste-and-go"] {
     margin-inline-start: var(--arrowpanel-menuitem-padding) !important;
 }
 
-/* Icons Color */
+/* Icons Color (preserve colorful container identity icons on [usercontextid] subviewbuttons) */
 #appMenu-multiView .subviewbutton::before,
 #appMenu-update-banner::before,
 #appMenu-proton-update-banner::before,
 #downloadsHistory .button-icon,
-.subviewbutton > image {
+.subviewbutton:not([usercontextid]) > image {
     fill: currentColor !important;
     fill-opacity: var(--toolbarbutton-icon-fill-opacity, 0.85) !important;
     -moz-context-properties: fill, fill-opacity !important;
@@ -402,8 +403,7 @@ menuitem[anonid="paste-and-go"] {
 }
 
 /* 菜单高度调整 */
-#sidebarMenu-popup menuitem,
-#allTabsMenu-allTabsView .subviewbutton {
+#sidebarMenu-popup menuitem {
     min-height: 32px !important;
 }
 
@@ -555,10 +555,6 @@ menuitem[anonid="paste-and-go"] {
 
 #appMenu-usercss-button {
     list-style-image: url("../icons/brush.svg");
-}
-
-#appMenu-floorp-hub-button {
-    list-style-image: url("../icons/menu.svg");
 }
 
 #appMenu-restart-button {
@@ -823,8 +819,48 @@ menuitem[anonid="paste-and-go"] {
 
 /*= 标签栏面板 Tabbar - All Tab Menu ==================================================*/
 
+#allTabsMenu-allTabsView .subviewbutton {
+    min-height: 32px !important;
+    border-radius: 6px !important;
+    transition: background-color 100ms ease !important;
+}
+
+#allTabsMenu-allTabsView .subviewbutton:not(.all-tabs-secondary-button) > .toolbarbutton-icon {
+    margin-inline-end: var(--arrowpanel-menuicon-padding) !important;
+}
+
+#allTabsMenu-allTabsView .all-tabs-button > .toolbarbutton-icon {
+    fill-opacity: 1 !important;
+}
+
+#allTabsMenu-allTabsView .all-tabs-item {
+    display: flex !important;
+    align-items: center !important;
+    border-radius: 6px !important;
+}
+
+#allTabsMenu-allTabsView .all-tabs-secondary-button {
+    min-height: 26px !important;
+    min-width: 26px !important;
+    padding: 5px !important;
+    margin-inline-start: 2px !important;
+    border-radius: 6px !important;
+}
+
+#allTabsMenu-allTabsView .all-tabs-close-button > .toolbarbutton-icon {
+    width: 12px !important;
+    height: 12px !important;
+    margin-inline: 0 !important;
+}
+
+#allTabsMenu-allTabsView .all-tabs-mute-button > .toolbarbutton-icon {
+    width: 14px !important;
+    height: 14px !important;
+    margin-inline: 0 !important;
+}
+
 #allTabsMenu-viewAllTabs {
-    list-style-image: url("../icons/add-device.svg");
+    list-style-image: url("chrome://browser/skin/tabs.svg");
 }
 
 #allTabsMenu-syncedTabs {
@@ -851,8 +887,29 @@ menuitem[anonid="paste-and-go"] {
     list-style-image: url("chrome://global/skin/icons/eye-slash.svg");
 }
 
+#allTabsMenu-containerTabsView .subviewbutton {
+    min-height: 32px !important;
+    border-radius: 6px !important;
+    transition: background-color 100ms ease !important;
+}
+
+#allTabsMenu-containerTabsView .subviewbutton > .toolbarbutton-icon {
+    width: 16px !important;
+    height: 16px !important;
+    margin-inline-end: var(--arrowpanel-menuicon-padding) !important;
+}
+
+#allTabsMenu-containerTabsView .subviewbutton > .toolbarbutton-text {
+    padding-inline-start: 0 !important;
+}
+
+#allTabsMenu-containerTabsView .subviewbutton[command="Browser:AddContainer"] {
+    list-style-image: url("chrome://global/skin/icons/plus.svg") !important;
+}
+
+#allTabsMenu-containerTabsView .subviewbutton[command="Browser:OpenAboutContainers"],
 #allTabsMenu-containerTabsView .subviewbutton:last-child {
-    list-style-image: url("chrome://global/skin/icons/settings.svg");
+    list-style-image: url("chrome://global/skin/icons/settings.svg") !important;
 }
 
 
@@ -1511,66 +1568,6 @@ menuitem.searchbar-paste-and-search {
 }
 
 
-/* Zen 浏览器图标 */
-
-#context_zen-add-domain-to-routing {
-    --menuitem-image: url("../icons/text-direction-horizontal-ltr.svg");
-}
-
-
-#zen-context-menu-new-folder-toolbar,
-#zen-context-menu-new-folder {
-    --menuitem-image: url("../icons/folder.svg");
-}
-
-#zenToolbarThemePicker {
-    --menuitem-image: url("../icons/brush.svg");
-}
-
-#zen-toolbar-context-set-profile {
-    --menuitem-image: url("../icons/window-private.svg");
-}
-
-#zen-context-menu-compact-mode {
-    --menuitem-image: url("../icons/sqaure.svg");
-}
-
-#zen-toolbar-context-tabs-right {
-    background-image: url("../icons/arrow-swap.svg");
-    background-repeat: no-repeat !important;
-    background-size: 16px !important;
-}
-
-#context_zen-add-essential {
-    --menuitem-image: url("../icons/bookmarks-toolbar-alt.svg");
-}
-
-#context_zen-remove-essential {
-    --menuitem-image: url("../icons/bookmarks-toolbar-alt2.svg");
-}
-
-#context-zen-change-workspace-tab {
-    --menuitem-image: url("../icons/align-space-evenly-vertical.svg");
-}
-
-#context_zen-replace-pinned-url-with-current {
-    --menuitem-image: url("../icons/edit-update.svg");
-}
-
-#context_zen-reset-pinned-tab {
-    --menuitem-image: url("../icons/arrow-repeat-all.svg");
-}
-
-#context-zenOpenLinkInGlance {
-    --menuitem-image: url("../icons/eye-show.svg");
-}
-
-#context_zenSplitTabs,
-#context-zenSplitLink {
-    --menuitem-image: url("../icons/command-frames.svg");
-}
-
-
 /*= 右键菜单图标 contentAreaContextMenu =================================================*/
 
 #context-use-mini-window {
@@ -2074,10 +2071,21 @@ menuitem[command="Browser:OpenAboutContainers"] {
 
 #unified-extensions-panel .panel-subview-footer-button {
     min-height: 36px !important;
+    border-radius: 6px !important;
+}
+
+#unified-extensions-manage-extensions {
+    list-style-image: url("chrome://mozapps/skin/extensions/extension.svg") !important;
+}
+
+#unified-extensions-manage-extensions > .toolbarbutton-icon {
+    width: 16px !important;
+    height: 16px !important;
+    margin-inline-end: var(--arrowpanel-menuicon-padding) !important;
 }
 
 #unified-extensions-panel .panel-subview-footer-button .toolbarbutton-text {
-    margin-left: 7px !important;
+    margin-left: 0 !important;
 }
 
 #unified-extensions-panel .unified-extensions-item-action-button {

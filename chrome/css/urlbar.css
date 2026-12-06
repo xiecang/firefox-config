@@ -36,6 +36,26 @@
   border-radius: var(--toolbarbutton-border-radius) !important;
 }
 
+/* Keep All-Tabs ("搜索和管理标签页") & Private Tab ("打开新的隐私标签") identical 30x30px inline buttons */
+#nav-bar #alltabs-button > .toolbarbutton-badge-stack,
+#nav-bar #privateTab-button > .toolbarbutton-icon {
+  width: calc(2 * var(--toolbarbutton-inner-padding) + 16px) !important;
+  height: calc(2 * var(--toolbarbutton-inner-padding) + 16px) !important;
+  padding: var(--toolbarbutton-inner-padding) !important;
+  margin: 0 !important;
+}
+
+#nav-bar #alltabs-button > .toolbarbutton-badge-stack {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+#nav-bar #alltabs-button > .toolbarbutton-badge-stack > .toolbarbutton-icon {
+  width: 16px !important;
+  height: 16px !important;
+}
+
 #PersonalToolbar toolbarbutton.bookmark-item:not(.subviewbutton) {
   border-radius: 6px !important;
   padding: 3px 7px !important;

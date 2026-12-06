@@ -1,45 +1,179 @@
 /* ===================================== 侧边栏 ===================================== */
 
-/*标题栏大小调整*/
+/* 标题栏大小调整（保留经典侧边栏下拉切换与“移动侧栏到右侧”） */
 .sidebar-header, #sidebar-header {
-    font-size: 1.0em !important;
-    padding: 2px !important;
+    font-size: 0.95em !important;
+    padding: 4px 6px !important;
+    min-height: 34px !important;
+    border-bottom: 1px solid var(--sidebar-border-color, var(--chrome-content-separator-color)) !important;
 }
 
-#sidebar-box, #sidebar {
-    max-width: 1200px !important;
-    min-width: 5px !important;
+#sidebar-switcher-target {
+    border-radius: 6px !important;
+    padding: 3px 8px !important;
+    transition: background-color 140ms ease !important;
+}
+
+/* 侧边栏顶栏一键固定/取消自动隐藏按钮 (#uc-sidebar-pin-button) */
+#uc-sidebar-pin-button {
+    list-style-image: url("chrome://browser/skin/pin.svg") !important;
+    -moz-context-properties: fill, fill-opacity !important;
+    fill: currentColor !important;
+    width: 26px !important;
+    height: 26px !important;
+    padding: 5px !important;
+    margin-inline-end: 2px !important;
+    border-radius: 6px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    opacity: 0.72;
+    transition: background-color 140ms ease, opacity 140ms ease, color 140ms ease !important;
+
+    & > .toolbarbutton-icon {
+        width: 14px !important;
+        height: 14px !important;
+        transform: rotate(-45deg);
+        transition: transform 160ms ease !important;
+    }
+
+    &:hover {
+        opacity: 1;
+        background-color: var(--toolbarbutton-hover-background, color-mix(in srgb, currentColor 9%, transparent)) !important;
+    }
+
+    &[checked="true"] {
+        opacity: 1;
+        color: light-dark(#2563eb, #60a5fa) !important;
+        background-color: color-mix(in srgb, light-dark(#2563eb, #60a5fa) 14%, transparent) !important;
+
+        & > .toolbarbutton-icon {
+            transform: rotate(0deg);
+        }
+    }
+}
+
+:root {
+    /* 所有侧边栏展开默认宽度与拖拽区间（避免 340px 过宽，又保留拖拽与下拉切换空间） */
+    --uc-sidebar-width: 268px;
+    --uc-sidebar-max-width: 480px;
+    --uc-sidebar-collapsed-width: 44px;
+}
+
+:root #sidebar-box {
+    min-width: var(--uc-sidebar-collapsed-width) !important;
+    max-width: var(--uc-sidebar-max-width) !important;
+}
+
+/* Override Firefox's built-in 18em (216px) default width to 268px while yielding whenever the user drags #sidebar-splitter */
+:root #sidebar-box:not([style*="width"]) {
+    width: var(--uc-sidebar-width) !important;
+}
+
+#sidebar {
+    min-width: var(--uc-sidebar-collapsed-width) !important;
+    max-width: 100% !important;
+}
+
+/* Sidebery 悬停自动折叠/展开（零网页重排浮层抽屉，展开时同步显示 #sidebar-header 下拉与“移动侧栏到右侧”） */
+@media -moz-pref("uc.tweak.sidebery-autohide") {
+    #sidebar-box[sidebarcommand="_3c078156-979c-498b-8990-85f7987dd929_-sidebar-action"]:not([hidden]) {
+        width: var(--uc-sidebar-collapsed-width) !important;
+        min-width: var(--uc-sidebar-collapsed-width) !important;
+        max-width: var(--uc-sidebar-collapsed-width) !important;
+        margin-inline: 0 !important;
+        position: relative !important;
+        z-index: 4 !important;
+        background-color: var(--sidebar-background-color, var(--toolbar-bgcolor)) !important;
+        transition:
+            width 180ms cubic-bezier(0.2, 0, 0, 1) 120ms,
+            min-width 180ms cubic-bezier(0.2, 0, 0, 1) 120ms,
+            max-width 180ms cubic-bezier(0.2, 0, 0, 1) 120ms,
+            margin-inline 180ms cubic-bezier(0.2, 0, 0, 1) 120ms,
+            box-shadow 180ms ease 120ms !important;
+
+        & #sidebar-header {
+            max-height: 0 !important;
+            min-height: 0 !important;
+            padding-block: 0 !important;
+            opacity: 0 !important;
+            border-bottom-width: 0 !important;
+            overflow: hidden !important;
+            pointer-events: none !important;
+            transition: max-height 160ms ease 120ms, opacity 140ms ease 120ms, padding-block 160ms ease 120ms !important;
+        }
+
+        &:is(:hover, :focus-within, :has(#sidebar-switcher-target[aria-expanded="true"])) {
+            width: var(--uc-sidebar-width) !important;
+            min-width: var(--uc-sidebar-width) !important;
+            max-width: var(--uc-sidebar-width) !important;
+            margin-inline-end: calc(var(--uc-sidebar-collapsed-width) - var(--uc-sidebar-width)) !important;
+            border-radius: 0 10px 10px 0 !important;
+            box-shadow: 0 10px 28px light-dark(rgb(0 0 0 / 0.14), rgb(0 0 0 / 0.48)) !important;
+            transition-delay: 0ms !important;
+
+            & #sidebar-header {
+                max-height: 40px !important;
+                min-height: 34px !important;
+                padding-block: 4px !important;
+                opacity: 1 !important;
+                border-bottom-width: 1px !important;
+                pointer-events: auto !important;
+                transition-delay: 0ms !important;
+            }
+        }
+
+        &:is([positionend], [sidebar-positionend]):is(:hover, :focus-within, :has(#sidebar-switcher-target[aria-expanded="true"])) {
+            margin-inline-end: 0 !important;
+            margin-inline-start: calc(var(--uc-sidebar-collapsed-width) - var(--uc-sidebar-width)) !important;
+            border-radius: 10px 0 0 10px !important;
+        }
+    }
+
+    #sidebar-box[sidebarcommand="_3c078156-979c-498b-8990-85f7987dd929_-sidebar-action"]:not([hidden]) + #sidebar-splitter {
+        display: none !important;
+    }
 }
 
 
-/*侧边栏增加图标*/
+/* 侧边栏下拉切换菜单图标 (#sidebarMenu-popup) */
 
 #identity-popup-more-info {
     list-style-image: url("chrome://global/skin/icons/info.svg");
 }
 
 #sidebar-switcher-bookmarks {
+    --menuitem-image: url("chrome://browser/skin/bookmark-hollow.svg");
     list-style-image: url("chrome://browser/skin/bookmark-hollow.svg");
 }
 
 #sidebar-switcher-history {
+    --menuitem-image: url("chrome://browser/skin/history.svg");
     list-style-image: url("chrome://browser/skin/history.svg");
 }
 
 #sidebar-switcher-tabs {
-    list-style-image: url("chrome://browser/skin/tab.svg");
+    --menuitem-image: url("chrome://browser/skin/synced-tabs.svg");
+    list-style-image: url("chrome://browser/skin/synced-tabs.svg");
 }
 
 #sidebar-reverse-position {
-    list-style-image: url("chrome://browser/skin/sidebars-right.svg");
+    --menuitem-image: url("chrome://browser/skin/sidebar-expanded-right.svg");
+    list-style-image: url("chrome://browser/skin/sidebar-expanded-right.svg");
 }
 
 #sidebar-switcher-genai-chat:is(menuitem) {
     --menuitem-image: url("../icons/chat-sparkle.svg");
 }
 
-#sidebar-box[positionend="true"] #sidebar-reverse-position {
+#sidebar-box:is([positionend="true"], [sidebar-positionend="true"]) #sidebar-reverse-position {
+    --menuitem-image: url("../icons/sidebar.svg");
     list-style-image: url("../icons/sidebar.svg");
+}
+
+#sidebar-menu-close,
+#sidebarMenu-popup > menuitem[data-l10n-id="sidebar-menu-close"] {
+    --menuitem-image: url("chrome://global/skin/icons/close.svg");
 }
 
 #sidebarMenu-popup > .subviewbutton[data-l10n-id="sidebar-menu-close"] {
@@ -81,24 +215,8 @@
     --menuitem-image: url(../icons/close.svg);
 }
 
-#placesContext_delete_history {
-    --menuitem-image: url(chrome://global/skin/icons/delete.svg);
-}
-
-#placesContext_deleteHost {
-    --menuitem-image: url(../icons/close.svg);
-}
-
 #sidebar-history-context-copy-link {
     --menuitem-image: url(../icons/link.svg);
-}
-
-#placesContext_createBookmark {
-    --menuitem-image: url(../icons/bookmark-add.svg);
-}
-
-#placesContext_showInFolder {
-    --menuitem-image: url(chrome://global/skin/icons/folder.svg);
 }
 
 #sidebar-switcher-megalist {

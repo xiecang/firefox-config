@@ -1,0 +1,45 @@
+/* =============================================================================
+ * Immersive Rounded Content Viewport (Edge / Zen / Arc Feel) for Firefox 161+
+ * Controlled by user_pref("uc.tweak.rounded-corners", true);
+ * Automatically disabled in fullscreen so video & presentations remain edge-to-edge
+ * ============================================================================= */
+
+@media -moz-pref("uc.tweak.rounded-corners") {
+  :root:not([inFullscreen], [inDOMFullscreen], [chromehidden~="toolbar"]) {
+    --uc-content-radius: 10px;
+    --uc-content-inset: 6px;
+
+    & #navigator-toolbox {
+      border-bottom: 0 !important;
+    }
+
+    & #browser {
+      background-color: var(--toolbar-bgcolor) !important;
+    }
+
+    & #tabbrowser-tabbox {
+      padding: 0 var(--uc-content-inset) var(--uc-content-inset) var(--uc-content-inset) !important;
+      background-color: transparent !important;
+    }
+
+    & #sidebar-box:not([hidden], [positionend], [sidebar-positionend]) ~ #tabbrowser-tabbox {
+      padding-inline-start: 2px !important;
+    }
+
+    & #sidebar-box:not([hidden]):is([positionend], [sidebar-positionend]) ~ #tabbrowser-tabbox {
+      padding-inline-end: 2px !important;
+    }
+
+    & #tabbrowser-tabpanels {
+      background-color: transparent !important;
+    }
+
+    & #tabbrowser-tabpanels .browserContainer {
+      border-radius: var(--uc-content-radius) !important;
+      overflow: clip !important;
+      box-shadow:
+        0 0 0 1px light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.09)),
+        0 2px 8px light-dark(rgb(0 0 0 / 0.045), rgb(0 0 0 / 0.24)) !important;
+    }
+  }
+}
