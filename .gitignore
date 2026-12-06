@@ -52,3 +52,9 @@ __pycache__/
 *$py.class
 
 *.bak
+
+# Local AI / dev workspace files #
+##################################
+*.local.md
+.tmp/
+
