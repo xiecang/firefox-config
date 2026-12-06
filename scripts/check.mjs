@@ -467,11 +467,13 @@ export function checkRepoHygiene(rootDir = REPO_ROOT) {
     });
   }
 
-  // Verify backticked repo paths in README.md exist
-  const readmePath = path.join(rootDir, "README.md");
-  if (fs.existsSync(readmePath)) {
-    const lines = fs.readFileSync(readmePath, "utf8").split("\n");
-    const pathRe = /`((?:chrome|program|scripts|docs|tests)\/[A-Za-z0-9._/-]+)`/g;
+  // Verify backticked repo paths and relative markdown image/file links in README.md and README.zh-CN.md
+  for (const docName of ["README.md", "README.zh-CN.md"]) {
+    const docPath = path.join(rootDir, docName);
+    if (!fs.existsSync(docPath)) continue;
+    const lines = fs.readFileSync(docPath, "utf8").split("\n");
+    const pathRe = /`((?:chrome|program|scripts|docs|tests|extensions|images)\/[A-Za-z0-9._/-]+)`/g;
+    const mdLinkRe = /!?\[[^\]]*\]\((\.\/[^)#\s]+)\)/g;
     for (let idx = 0; idx < lines.length; idx++) {
       for (const m of lines[idx].matchAll(pathRe)) {
         const candidate = m[1].replace(/\/$/, "");
@@ -479,9 +481,20 @@ export function checkRepoHygiene(rootDir = REPO_ROOT) {
         if (!fs.existsSync(path.join(rootDir, candidate))) {
           issues.push({
             severity: "error",
-            file: "README.md",
+            file: docName,
             line: idx + 1,
-            message: `Broken repository path referenced in README.md: ${candidate}`
+            message: `Broken repository path referenced in ${docName}: ${candidate}`
+          });
+        }
+      }
+      for (const m of lines[idx].matchAll(mdLinkRe)) {
+        const candidate = m[1].replace(/^\.\//, "").replace(/\/$/, "");
+        if (!fs.existsSync(path.join(rootDir, candidate))) {
+          issues.push({
+            severity: "error",
+            file: docName,
+            line: idx + 1,
+            message: `Broken relative link referenced in ${docName}: ${m[1]}`
           });
         }
       }

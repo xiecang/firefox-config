@@ -1,0 +1,19 @@
+{
+  "theme:popup": 0,
+  "theme:popupBorder": 5,
+  "theme:sidebar": 0,
+  "theme:sidebarBorder": 6,
+  "theme:tabSelected": 10,
+  "theme:tabSelectedBorder": 0,
+  "theme:tabbar": 0,
+  "theme:tabbarBorder": 0,
+  "theme:toolbar": 0,
+  "theme:toolbarBorder": 0,
+  "theme:toolbarField": 5,
+  "theme:toolbarFieldBorder": 4,
+  "theme:toolbarFieldOnFocus": 5,
+  "advanced:allowDarkLight": true,
+  "advanced:dynamic": true,
+  "advanced:noThemeColour": false,
+  "advanced:overwriteAccentColour": false
+}
