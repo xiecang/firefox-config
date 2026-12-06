@@ -71,7 +71,7 @@
         --lwt-accent-color: #D5E3FB !important;
     }
 
-    :root:is(:not([lwtheme])) #sidebar-main {
+    :root:is(:not([lwtheme])) :is(#sidebar-main, #sidebar-container) {
         --toolbar-bgcolor: #DEE1E5 !important;
         --lwt-accent-color: #D5E3FB !important;
 
@@ -104,7 +104,7 @@
 @media -moz-pref("extensions.activeThemeID", 'firefox-compact-dark@mozilla.org') {
 
     /*标签栏颜色*/
-    #navigator-toolbox, #sidebar-main {
+    #navigator-toolbox, #sidebar-main, #sidebar-container {
         --toolbar-bgcolor: #465467 !important;
         --lwt-accent-color: #353d49 !important;
         background-color: #353d49 !important;
@@ -159,7 +159,7 @@
             background-color: #F9F9FB !important;
         }
 
-        #sidebar-main {
+        #sidebar-main, #sidebar-container {
             --toolbar-bgcolor: #ffffff !important;
             --lwt-accent-color: #F9F9FB !important;
             background-color: #F9F9FB !important;
@@ -695,13 +695,13 @@
 
 :root[lwtheme="true"] tab[visuallyselected] > stack::before {
     left: calc(var(--tab-corner-padding) - var(--tab-corner-rounding)) !important;
-    background-image: url(./icons/tab-bottom-corner-left.svg);
+    background-image: url(../icons/tab-bottom-corner-left.svg);
 }
 
 :root[lwtheme="true"] tab[visuallyselected] > stack::after {
     left: auto;
     right: calc(var(--tab-corner-padding) - var(--tab-corner-rounding));
-    background-image: url(./icons/tab-bottom-corner-right.svg);
+    background-image: url(../icons/tab-bottom-corner-right.svg);
 }
 
 
@@ -762,7 +762,7 @@
 
     /* Corner Image */
     --newtab-position: calc((var(--tab-corner-rounding) / 2) * -1);
-    background-image: url("./icons/tab-bottom-corner-left.svg"), url("./icons/tab-bottom-corner-right.svg");
+    background-image: url("../icons/tab-bottom-corner-left.svg"), url("../icons/tab-bottom-corner-right.svg");
     background-repeat: no-repeat;
     background-position: left var(--newtab-position) bottom var(--tabs-navbar-original-shadow-size), right var(--newtab-position) bottom var(--tabs-navbar-original-shadow-size);
     background-size: var(--tab-corner-rounding);

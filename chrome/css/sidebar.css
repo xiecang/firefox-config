@@ -39,7 +39,7 @@
 }
 
 #sidebar-box[positionend="true"] #sidebar-reverse-position {
-    list-style-image: url("chrome://browser/skin/sidebars.svg");
+    list-style-image: url("../icons/sidebar.svg");
 }
 
 #sidebarMenu-popup > .subviewbutton[data-l10n-id="sidebar-menu-close"] {

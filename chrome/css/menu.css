@@ -773,7 +773,7 @@ menupopup menu:not([type="checkbox"]) {
 
 
 /* For native context menus on macOS */
-@supports -moz-bool-pref("widget.macos.native-context-menus") {
+@media -moz-pref("widget.macos.native-context-menus") {
     :not(menu, #ContentSelectDropdown) > menupopup > menuitem:not(.menuitem-iconic, [type="checkbox"], .in-menulist),
     :not(menu, #ContentSelectDropdown) > menupopup > menu:not(.menu-iconic, [type="checkbox"], .in-menulist) {
         list-style-image: var(--menuitem-image) !important;
@@ -814,7 +814,7 @@ menupopup menu:not([type="checkbox"]) {
 
 
 /* Padding Mac */
-@supports -moz-bool-pref("layout.css.osx-font-smoothing.enabled") {
+@media (-moz-platform: macos) {
     :root {
         --context-menu-background-padding-default: 10px;
         --context-menu-mac-padding: 21px;
@@ -1594,7 +1594,7 @@ menuitem[command="Browser:OpenAboutContainers"] {
 }
 
 #context-pdfjs-selectall {
-    --menuitem-image: url("../icons//command-pick.svg");
+    --menuitem-image: url("../icons/command-pick.svg");
 }
 
 

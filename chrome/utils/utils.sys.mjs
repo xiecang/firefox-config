@@ -893,9 +893,9 @@ export function createWidget(desc){
       
       if(typeof callback === "function"){
         if(desc.allEvents){
-          toolbaritem.addEventListener("click",(ev) => WidgetCallbacks.get(ev.target.id)(ev,ev.target.ownerGlobal))
+          toolbaritem.addEventListener("click",(ev) => WidgetCallbacks.get(ev.target.id)(ev, ev.target.relevantGlobal || ev.target.ownerGlobal))
         }else{
-          toolbaritem.addEventListener("click",(ev) => ev.button === 0 && WidgetCallbacks.get(ev.target.id)(ev,ev.target.ownerGlobal))
+          toolbaritem.addEventListener("click",(ev) => ev.button === 0 && WidgetCallbacks.get(ev.target.id)(ev, ev.target.relevantGlobal || ev.target.ownerGlobal))
         }
       }
       for (let attr in desc){
@@ -1135,7 +1135,7 @@ export async function checkLoaderUpdate(opt = {}){
       buttons: [{
         label: dlMsg+"...",
         callback: (notification) => {
-          notification.ownerGlobal.openWebLinkIn(
+          (notification.relevantGlobal || notification.ownerGlobal).openWebLinkIn(
             "https://github.com/MrOtherGuy/fx-autoconfig/tree/master",
             "tab"
           );
