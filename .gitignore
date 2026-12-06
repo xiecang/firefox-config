@@ -58,3 +58,7 @@ __pycache__/
 *.local.md
 .tmp/
 
+# Prevent macOS global ~/.gitignore `Icon?` from ignoring chrome/icons/ on case-insensitive FS
+!chrome/icons/
+!chrome/icons/*
+

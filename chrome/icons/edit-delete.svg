@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg width="20" height="20" viewBox="0 0 20 20" fill="context-fill" fill-opacity="context-fill-opacity" xmlns="http://www.w3.org/2000/svg">
+  <g transform="matrix(1, 0, 0, 1, -0.0005, 2.2095)">
+    <path d="M 16.697 4.418 L 10 11.116 L 3.302 4.418 M 3.302 15.581 L 16.697 15.581" style="stroke-width: 2px; stroke-linejoin: round; stroke-linecap: round;" fill="none"/>
+    <path d="M 17.405 7.394 L 10.001 14.799 L 2.596 7.394 L 4.01 5.98 L 10.001 11.971 L 15.991 5.98 L 17.405 7.394 Z" style="" transform="matrix(-1, 0, 0, -1, 20.001001, 20.779)"/>
+    <path d="M 17.405 1.414 L 10.001 8.819 L 2.596 1.414 L 4.01 0 L 10.001 5.991 L 15.991 0 L 17.405 1.414 Z" style=""/>
+  </g>
+</svg>
