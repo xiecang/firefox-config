@@ -77,20 +77,14 @@ menu[container="true"][class="menu-iconic bookmark-item"]:-moz-lwtheme-brighttex
 */
 
 
-/*书签工具栏居中 PersonalToolbar Align Center */
-/*
-#PersonalToolbar {
-  -moz-box-pack: center !important;
-  display: flex !important;
-  justify-content: center !important;
+/* 书签工具栏居中（Firefox 161+：未溢出时居中，溢出出现 #PlacesChevron 时退回左对齐避免裁切） */
+#PersonalToolbar > #personal-bookmarks,
+#PersonalToolbar #PlacesToolbar {
+    flex: 1 1 auto !important;
 }
-#PlacesToolbarItems {
-  display: flex !important;
-  flex: 0 1 auto !important;
-  justify-content: center !important;
-}
-*/
-#PersonalToolbar #PlacesToolbarItems {
+
+#PersonalToolbar #PlacesToolbarItems:has(+ #PlacesChevron[collapsed="true"]) {
+    display: flex !important;
     justify-content: center !important;
 }
 
@@ -216,8 +210,7 @@ menu .openintabs-menuitem .menu-text {
 /*小书签栏黑夜模式图标颜色反向*/
 @media (prefers-color-scheme: dark) {
     #PersonalToolbar [label="小书签栏"] .menuitem-iconic .menu-iconic-left {
-        filter: invert(1);
-    !important;
+        filter: invert(1) !important;
     }
 }
 
