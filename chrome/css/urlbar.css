@@ -1,0 +1,196 @@
+/* =============================================================================
+ * Modern Fluent / Edge-Frfox Navigation Bar & URL Bar for Firefox 161+
+ * Uses Firefox 161 native urlbar.tokens.css / [popover-open] joint surface
+ * ============================================================================= */
+
+/* -----------------------------------------------------------------------------
+ * 1. Navigation Bar & Bookmarks Bar Seamless Surface
+ * ----------------------------------------------------------------------------- */
+#nav-bar {
+  background-color: var(--toolbar-bgcolor) !important;
+  border-top: 0 !important;
+  box-shadow: none !important;
+  padding-block: 3px 4px !important;
+  padding-inline: 8px !important;
+  --toolbarbutton-border-radius: 8px !important;
+  --toolbarbutton-inner-padding: 7px !important;
+  --toolbarbutton-outer-padding: 2px !important;
+}
+
+#PersonalToolbar {
+  background-color: var(--toolbar-bgcolor) !important;
+  border-top: 0 !important;
+  padding-block: 1px 4px !important;
+  padding-inline: 8px !important;
+  min-height: 28px !important;
+}
+
+#navigator-toolbox {
+  border-bottom: 1px solid var(--chrome-content-separator-color) !important;
+}
+
+/* Smooth modern toolbar & bookmark button hover states */
+#nav-bar .toolbarbutton-1 > .toolbarbutton-icon,
+#nav-bar .toolbarbutton-1 > .toolbarbutton-text,
+#nav-bar .toolbarbutton-1 > .toolbarbutton-badge-stack {
+  border-radius: var(--toolbarbutton-border-radius) !important;
+}
+
+#PersonalToolbar toolbarbutton.bookmark-item:not(.subviewbutton) {
+  border-radius: 6px !important;
+  padding: 3px 7px !important;
+  margin-inline: 1px !important;
+}
+
+/* Circular Firefox Account avatar button */
+.browser-toolbar #fxa-toolbar-menu-button,
+.browser-toolbar #fxa-toolbar-menu-button > .toolbarbutton-badge-stack,
+#fxa-avatar-image {
+  border-radius: 999px !important;
+}
+
+@media not (prefers-reduced-motion) {
+  .toolbarbutton-1 > .toolbarbutton-icon,
+  .toolbarbutton-1 > .toolbarbutton-text,
+  .toolbarbutton-1 > .toolbarbutton-badge-stack,
+  #PersonalToolbar toolbarbutton.bookmark-item:not(.subviewbutton),
+  .urlbar-page-action,
+  .identity-box-button,
+  #tracking-protection-icon-container,
+  .urlbar-go-button {
+    transition: background-color 150ms ease, color 150ms ease, opacity 150ms ease !important;
+  }
+
+  .toolbarbutton-1:not([disabled="true"]):is([open], [checked], :hover:active) > .toolbarbutton-icon,
+  .toolbarbutton-1:not([disabled="true"]):is([open], [checked], :hover:active) > .toolbarbutton-text,
+  .toolbarbutton-1:not([disabled="true"]):is([open], [checked], :hover:active) > .toolbarbutton-badge-stack {
+    transition-duration: 0ms !important;
+  }
+}
+
+/* -----------------------------------------------------------------------------
+ * 2. Modern Capsule URL Bar (Firefox 161 Native [popover-open] Tokens)
+ * ----------------------------------------------------------------------------- */
+:root:not([lwtheme]) {
+  --toolbar-field-background-color: light-dark(#f1f3f6, #1e2024) !important;
+  --toolbar-field-background-color-focus: light-dark(#ffffff, #25272d) !important;
+  --toolbar-field-text-color: light-dark(#1a1d21, #f2f4f8) !important;
+  --toolbar-field-text-color-focus: light-dark(#111317, #ffffff) !important;
+  --toolbar-field-border-color: light-dark(rgb(0 0 0 / 0.065), rgb(255 255 255 / 0.08)) !important;
+  --toolbar-field-border-color-focus: light-dark(#2563eb, #60a5fa) !important;
+}
+
+:root {
+  --urlbar-height: 32px !important;
+  --urlbar-margin-inline: 8px !important;
+  --urlbar-padding-block: 3px !important;
+  --identity-box-margin-inline: 4px !important;
+
+  &[uidensity="compact"] {
+    --urlbar-height: 28px !important;
+  }
+}
+
+#urlbar {
+  --urlbar-border-radius: 16px;
+  --urlbar-background-border-radius: 16px;
+  --urlbar-inner-border-radius: 999px;
+  --urlbar-icon-border-radius: 999px;
+  --urlbar-background-border: 1px solid var(--toolbar-field-border-color);
+  --urlbar-background-border-focused: 1px solid color-mix(in srgb, var(--toolbar-field-border-color-focus) 72%, transparent);
+  --urlbar-background-outline-focused: 2px solid color-mix(in srgb, var(--toolbar-field-border-color-focus) 26%, transparent);
+  --urlbar-background-border-open: 1px solid light-dark(rgb(0 0 0 / 0.09), rgb(255 255 255 / 0.11));
+  /* Keep blur <= --urlbar-joint-background-overlap (24px) so Firefox 161's joint popover shadow stays seamless */
+  --urlbar-background-box-shadow-open: 0 4px 18px light-dark(rgb(0 0 0 / 0.15), rgb(0 0 0 / 0.5));
+  font-size: 13px !important;
+}
+
+/* Open popover switches cleanly to concentric 14px card corners (Firefox 161 joint clip-path safe) */
+#urlbar[popover-open] {
+  --urlbar-border-radius: 14px;
+  --urlbar-background-border-radius: 14px;
+  --urlbarview-border-radius: 14px;
+  --urlbar-inner-border-radius: 10px;
+}
+
+#urlbar > .urlbar-background {
+  transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+/* Soft hover lift on closed, unfocused URL bar */
+#urlbar:not([focused], [open], [popover-open]):hover > .urlbar-background {
+  background-color: light-dark(
+    color-mix(in srgb, var(--toolbar-field-background-color) 92%, #000000),
+    color-mix(in srgb, var(--toolbar-field-background-color) 90%, #ffffff)
+  ) !important;
+  border-color: light-dark(rgb(0 0 0 / 0.11), rgb(255 255 255 / 0.14)) !important;
+}
+
+/* Crisp elevated focus halo when focused without open dropdown */
+#urlbar[focused]:not([popover-open], [suppress-focus-border]) > .urlbar-background {
+  box-shadow: 0 1px 4px light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.28)) !important;
+}
+
+/* Balanced padding inside pill input container */
+#urlbar:not([popover-open]) > .urlbar-input-container {
+  padding-inline: 5px !important;
+}
+
+#urlbar .urlbar-input-box {
+  margin-inline: 4px !important;
+}
+
+/* Pill-shaped identity & page action buttons inside URL bar */
+#urlbar :is(
+  #tracking-protection-icon-container,
+  .identity-box-button,
+  .urlbar-page-action,
+  .urlbar-go-button,
+  #urlbar-searchmode-switcher
+) {
+  border-radius: 999px !important;
+}
+
+/* Multi-Account Containers tinted pill chip inside URL bar */
+#userContext-icons:not([hidden]) {
+  gap: 4px !important;
+  padding-inline: 8px !important;
+  height: 22px !important;
+  margin-inline: 2px 4px !important;
+  border-radius: 999px !important;
+  background-color: color-mix(in srgb, var(--identity-tab-color, var(--identity-icon-color)) 13%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--identity-tab-color, var(--identity-icon-color)) 28%, transparent) !important;
+  transition: background-color 140ms ease !important;
+
+  &:hover {
+    background-color: color-mix(in srgb, var(--identity-tab-color, var(--identity-icon-color)) 20%, transparent) !important;
+  }
+}
+
+#userContext-indicator {
+  width: 13px !important;
+  height: 13px !important;
+  margin-inline-start: 0 !important;
+}
+
+#userContext-label {
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  color: color-mix(in srgb, var(--identity-tab-color, var(--identity-icon-color)) 82%, var(--toolbar-field-text-color)) !important;
+}
+
+/* Modern result rows inside open URL bar dropdown */
+#urlbar .urlbarView-body-inner {
+  border-top-color: light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.09)) !important;
+}
+
+#urlbar .urlbarView-row-inner {
+  border-radius: 8px !important;
+  transition: background-color 100ms ease !important;
+}
+
+/* Keep searchbar consistent if placed on toolbar */
+#searchbar {
+  --urlbar-border-radius: 16px;
+  border-radius: 16px !important;
+}

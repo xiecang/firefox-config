@@ -1,11 +1,11 @@
 // ==UserScript==
 // @name           Tab Tool
-// @version        0.2.0
+// @version        0.3.0
 // @author         xiecang
 // @homepageURL    https://github.com/xiecang/firefox-config
 // @include        main
 // @compatibility  Firefox 152
-// @note           2026-12-06 补齐 UserScript 头，修复双击关闭重复调用 removeTab、改用 BrowserUtils.whereToOpenLink、用捕获监听替代 setTimeout/removeAttribute('oncommand') 并补齐 unload 清理
+// @note           2026-12-06 新增 tab data-url 同步以驱动按站点彩虹标签样式；修复双击关闭重复调用、BrowserUtils.whereToOpenLink 与捕获阶段拦截查看图片
 // @long-description
 // @description
 /*
@@ -27,6 +27,7 @@
             this.doubleClickCloseTab();
             this.newTabViewImage();
             this.mouseScrollTab();
+            this.syncTabDataUrl();
 
             const onUnload = () => this.destroy();
             window.addEventListener("unload", onUnload, { once: true });
@@ -117,6 +118,44 @@
                     gBrowser.tabContainer.advanceSelectedTab(dir, wrap);
                 }, 0);
             }, true);
+        }
+
+        // 实时同步标签页 data-url 属性，供 tabbar.css 按站点配色使用
+        syncTabDataUrl() {
+            if (!gBrowser) return;
+            const updateTabUrl = (tab, spec) => {
+                if (!tab || typeof tab.setAttribute !== "function") return;
+                const url = spec || gBrowser.getBrowserForTab?.(tab)?.currentURI?.spec || "";
+                if (url) tab.setAttribute("data-url", url);
+                else tab.removeAttribute?.("data-url");
+            };
+
+            if (Array.isArray(gBrowser.tabs)) {
+                for (const tab of gBrowser.tabs) {
+                    updateTabUrl(tab);
+                }
+            }
+
+            if (gBrowser.tabContainer) {
+                this._listen(gBrowser.tabContainer, "TabOpen", (event) => {
+                    updateTabUrl(event.target);
+                }, false);
+            }
+
+            if (typeof gBrowser.addTabsProgressListener === "function") {
+                const progressListener = {
+                    onLocationChange(aBrowser, _aWebProgress, _aRequest, aLocation) {
+                        const tab = gBrowser.getTabForBrowser?.(aBrowser);
+                        if (tab) {
+                            updateTabUrl(tab, aLocation?.spec || aBrowser?.currentURI?.spec || "");
+                        }
+                    }
+                };
+                gBrowser.addTabsProgressListener(progressListener);
+                this._cleanups.push(() => {
+                    gBrowser.removeTabsProgressListener?.(progressListener);
+                });
+            }
         }
     }
 

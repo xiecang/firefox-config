@@ -216,7 +216,13 @@ test("buttonEvents.uc.js fixes Google search URL, urlbar auxclick copy dedup, Si
   assert.equal(sidebarBtn.listenerCount("click"), 0);
 });
 
-test("tabTool.uc.js removes tab only once on dblclick, intercepts view image in capture phase, and cleans up on unload", () => {
+test("tabTool.uc.js removes tab only once on dblclick, intercepts view image in capture phase, syncs data-url, and cleans up on unload", () => {
+  const progressListeners = new Set();
+  const tab1 = new FakeNode("tab1", "tab");
+  tab1.isTab = true;
+  tab1.url = "https://github.com/xiecang/firefox-config";
+  const browser1 = { currentURI: { spec: tab1.url } };
+
   const h = createWindowHarness({
     gContextMenu: {
       onCanvas: false,
@@ -226,16 +232,27 @@ test("tabTool.uc.js removes tab only once on dblclick, intercepts view image in 
       contentData: { referrerInfo: "ref" }
     }
   });
+  h.ctx.gBrowser.tabs = [tab1];
+  h.ctx.gBrowser.getBrowserForTab = t => (t === tab1 ? browser1 : { currentURI: { spec: "" } });
+  h.ctx.gBrowser.getTabForBrowser = b => (b === browser1 ? tab1 : null);
+  h.ctx.gBrowser.addTabsProgressListener = l => progressListeners.add(l);
+  h.ctx.gBrowser.removeTabsProgressListener = l => progressListeners.delete(l);
+
   const viewImage = h.makeNode("context-viewimage", "menuitem");
 
   const src = fs.readFileSync(path.join(JS_DIR, "tabTool.uc.js"), "utf8");
   vm.runInNewContext(src, h.ctx, { filename: "tabTool.uc.js" });
 
-  const tab = new FakeNode("tab1", "tab");
-  tab.isTab = true;
-  h.tabContainer.dispatch("dblclick", { button: 0, ctrlKey: false, target: tab });
+  // Initial sync sets data-url on existing tabs, and location change updates it
+  assert.equal(tab1.getAttribute("data-url"), "https://github.com/xiecang/firefox-config");
+  for (const listener of progressListeners) {
+    listener.onLocationChange(browser1, null, null, { spec: "https://www.bilibili.com/video/BV1" });
+  }
+  assert.equal(tab1.getAttribute("data-url"), "https://www.bilibili.com/video/BV1");
+
+  h.tabContainer.dispatch("dblclick", { button: 0, ctrlKey: false, target: tab1 });
   assert.equal(h.removedTabs.length, 1);
-  assert.equal(h.removedTabs[0].tab, tab);
+  assert.equal(h.removedTabs[0].tab, tab1);
   assert.equal(h.removedTabs[0].opts.animate, true);
 
   const ev = viewImage.dispatch("command", { button: 0 });
@@ -250,6 +267,7 @@ test("tabTool.uc.js removes tab only once on dblclick, intercepts view image in 
   h.winNode.dispatch("unload");
   assert.equal(h.tabContainer.listenerCount("dblclick"), 0);
   assert.equal(viewImage.listenerCount("command"), 0);
+  assert.equal(progressListeners.size, 0);
 });
 
 test("MouseGestures.uc.js runs RDR once, uses SidebarController & wheel, and cleans up on window unload", () => {
