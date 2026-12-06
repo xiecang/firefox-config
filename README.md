@@ -1,96 +1,95 @@
 # Firefox-Config
 
-This repository contains a set of scripts and configuration files that can be used to modify the behavior of Firefox.
+面向 **macOS + Windows 最新稳定版 Firefox** 的个人定制发行包，集成 `fx-autoconfig` Loader、`userChromeJS` 增强脚本、界面/新标签页样式、精简可控 `user.js` 以及自动化质检与部署工具。
 
-**Be aware that updates to Firefox may result in some icon styles or scripts becoming incompatible. This configuration is only tailored to the latest stable version of Firefox, and has currently been tested and verified on version 134**
+> **兼容性说明**：仅针对最新稳定版 Firefox 维护，当前已在 **Firefox 161.0.1（macOS）** 完成隔离真机 RDP 验证。
+>
+> **彩虹标签样式提示**：在 Firefox 主题设置中启用浅色主题（Light）即可显示彩色标签效果。
 
-**To make the tabs rainbow-colored 🌈, enable the Light theme in the settings section.**
-
-# Overview
+## 效果预览
 
 ![Overview1](https://raw.githubusercontent.com/xiecang/firefox-config/master/images/overview_1.png)
 ![Overview2](https://raw.githubusercontent.com/xiecang/firefox-config/master/images/overview_2.png)
 
-# Features
+## 核心特性与目录结构
 
-- Integrated UC scripts using the fx-autoconfig solution, which includes mouse gestures, bookmark tiling, privacy tab merging, shortcut keys, and more.
-- Beautified the interface, adjusted the style, added icons, and used a vertical tab bar.
+- **`program/`**：AutoConfig 引导文件（`config.js`、`defaults/pref/config-prefs.js`）。
+- **`chrome/utils/`**：[MrOtherGuy/fx-autoconfig](https://github.com/MrOtherGuy/fx-autoconfig)（v0.10.16，已补齐 Firefox 152+ `relevantGlobal` 回退）。
+- **`chrome/JS/`**：12 个活跃 UC 脚本及配套配置（`_addmenu.js`、`_keychanger.js`）。
+- **`chrome/css/` & `chrome/userChrome.css` & `chrome/userContent.css`**：菜单图标、弹出面板、侧边栏、标签栏、书签、新标签页与 Sidebery 隐藏原生标签栏样式（`chrome/css/tweaks/hide-tabs-bar.css`）。
+- **`user.js`**：精简可控版配置（零非法 `pref()`、保留内容沙盒安全边界、去除陈旧冗余项）。
+- **`scripts/` & `tests/`**：零依赖（Node.js 22+）静态质检、隔离测试 Profile、部署同步脚本与离线单测。
 
-# Install
+### 已集成 UC 脚本一览
 
-## Install tree-style tab extension
+| 脚本 | 说明 |
+|---|---|
+| `chrome/JS/addMenuPlus.uc.js` + `chrome/JS/_addmenu.js` | 自定义右键/工具栏菜单（Firefox 135–161 兼容） |
+| `chrome/JS/KeyChanger.uc.js` + `chrome/JS/_keychanger.js` | 自定义快捷键（含 `F1–F4`、`Alt+P/V/C/Z` 等） |
+| `chrome/JS/MouseGestures.uc.js` | 自定义鼠标手势与右键滚轮切标签 |
+| `chrome/JS/buttonEvents.uc.js` | 工具栏/地址栏按钮增强（中键复制 URL、右键刷新去缓存、侧栏切换等） |
+| `chrome/JS/tabTool.uc.js` | 双击关标签、新标签查看图片、标签栏滚轮切标签 |
+| `chrome/JS/privateTab.uc.js` | 单标签隐私容器（基于 `UC_API`，支持 Firefox 152–161） |
+| `chrome/JS/BMMultiColumn.uc.js` | 多列书签菜单 |
+| `chrome/JS/BookmarkOpt.uc.js` | 书签添加/更新/复制增强与书签栏切换按钮 |
+| `chrome/JS/OpenBookModoki.uc.js` | 书签编辑面板展开目录树与可调高度 |
+| `chrome/JS/QuickOpen.uc.js` | 快速打开与标签/历史增强面板 |
+| `chrome/JS/AutoPopup.uc.js` | 悬停自动弹出菜单 |
+| `chrome/JS/textLink_e10s.uc.js` | 双击纯文本链接直接打开 |
 
-Click [here](https://addons.mozilla.org/en-US/firefox/addon/sidebery/) to install the Sidebery extension.
+## 安装与部署
 
-Of course, if you prefer other tree-style tabs, such as [Tree Style Tab](https://addons.mozilla.org/en-US/firefox/addon/tree-style-tab/), you can install them yourself. The project does not mandate the use of Sidebery.
+### 1. 安装垂直标签扩展（Sidebery）
 
-The default tab bar is hidden. If you want to enable it, comment out '@import url("css/SideBarFox/sidebar.css");' in `chrome/css/userChrome.css`.
+安装 [Sidebery](https://addons.mozilla.org/en-US/firefox/addon/sidebery/)（也兼容 Tree Style Tab / Tab Center Reborn）。默认配置通过 `user.js` 中的 `uc.tweak.hide-tabs-bar` 配合 `chrome/css/tweaks/hide-tabs-bar.css` 在 Sidebery 打开时隐藏原生水平标签栏；如需保留原生标签栏，将 `user.js` 中 `uc.tweak.hide-tabs-bar` 设为 `false` 即可。
 
-## Setting up config.js from "program" folder
+### 2. 一键部署（推荐，自动备份旧配置）
 
-Copy the _contents_ of the directory called "program" (not the directory itself) into the directory of the Firefox binary you want it to apply to.
+在 Firefox 地址栏打开 `about:profiles`，找到默认配置的 **根目录（Root Directory）** 路径，执行：
 
-This means that if you want to affect multiple installations, like release, beta, ESR etc. you need to add the files to all of them.
+```bash
+# 先预览变更（不写入任何文件）
+node scripts/deploy.mjs --profile "<你的Profile根目录>" --dry-run
 
-<details>
-<summary>Windows</summary>
+# 正式部署 chrome/ 与 user.js（默认 copy 模式，自动时间戳备份旧文件）
+node scripts/deploy.mjs --profile "<你的Profile根目录>"
 
-Firefox is typically installed to `C:\Program Files\Mozilla Firefox\`
+# 如需同时部署 program/ 到 Firefox 安装目录：
+# macOS:
+node scripts/deploy.mjs --profile "<你的Profile根目录>" --program "/Applications/Firefox.app/Contents/Resources"
+# Windows:
+node scripts/deploy.mjs --profile "<你的Profile根目录>" --program "C:\Program Files\Mozilla Firefox"
+```
 
-Copy `defaults/` and `config.js` there from the `program` folder. `config.js` should end up in the same directory where `firefox.exe` is.
+> **macOS 提示**：请保持默认 `--mode copy`。Firefox 内容进程沙盒会阻止跨软链读取 Profile 目录外的 `chrome/userContent.css`（报错 `0x80520015`）。
 
-</details>
-<details>
-<summary>Linux</summary>
+### 3. 手动部署
 
-Firefox is typically installed to `/usr/lib/firefox/` or `/usr/lib64/firefox/`
-
-Copy `defaults/` and `config.js` there from the `program` folder. `config.js` should end up in the same directory where `firefox` binary is.
-
-</details>
-<details>
-<summary>MacOS</summary>
-
-Firefox is typically installed to `/Applications/Firefox.app/Contents/MacOS/` or `/Applications/Firefox Nightly.app/Contents/MacOS/`
-
-Copy `defaults/` and `config.js` to `/Applications/Firefox.app/Contents/Resources/` from the `program` folder. `config.js` should end up in the `/Applications/Firefox.app/Contents/Resources/` directory.
-
-</details>
-
-## Setting up profile
-
-0. In your browser, type `about:profiles`.
-1. Locate the item where `Default Profile` is set to yes.
-2. Click on `Show in Finder` in the `Root Directory` column.
-3. Copy both `user.js` and `chrome` into that directory.
+1. **安装 `program/` 内容**：将 `program/config.js` 与 `program/defaults/` 复制到 Firefox 资源目录：
+   - **macOS**：`/Applications/Firefox.app/Contents/Resources/`
+   - **Windows**：`C:\Program Files\Mozilla Firefox\`（与 `firefox.exe` 同级）
+2. **安装 Profile 配置**：打开 `about:profiles` 进入默认 Profile 根目录，复制 `chrome/` 与 `user.js` 进去。
 
 ![about:profiles](https://raw.githubusercontent.com/xiecang/firefox-config/master/images/about_profiles.png)
 
-## Deleting startup-cache
+### 4. 清除启动缓存（Startup Cache）
 
-Firefox caches some files to speed-up startup. But the files in utils/ modify the startup behavior so you might be required to clear the startup-cache.
+修改 `chrome/utils/` 或首次部署后，打开 `about:support`，点击右上角 **“清除启动缓存…”（Clear startup cache）** 并重启 Firefox。
 
-If you modify boot.sys.mjs and happen to break it, you will likely need to clear startup-cache again.
+## 开发、质检与真机验证
 
-<details>
-<summary>Clear startup-cache via about:support (recommended)</summary>
+需要 Node.js 22+（无第三方 npm 依赖）：
 
-0. Load `about:support`
-1. In the top-right corner should be a button to clear the startup-cache.
-2. Click that button and confirm the popup that will show up.
-3. Firefox will restart with startup-cache cleared, and now the scripts should be working.
+```bash
+# 1. 全仓静态质检（user.js / JS 语法与 Fx 135-161 废弃 API / CSS 断链与图标 / 仓库卫生）
+node scripts/check.mjs --strict
 
-</details>
-<details>
-<summary>Clear startup-cache manually</summary>
-The startup-cache folder can be found as follows:
+# 2. 离线单元测试
+node --test tests/*.test.mjs
+node .agents/skills/debugging-firefox/scripts/firefox-rdp.test.mjs
 
-0. load the following url `about:profiles`
-1. locate the profile you wish to set up and click the "Open Folder" of the **Local** directory - this should open the directory in File Manager
-2. Close Firefox
-3. Delete folder "StartupCache"
-4. Run Firefox
+# 3. 创建隔离测试 Profile（不触碰日常 Profile），并通过 RDP 真机检视
+node scripts/dev-profile.mjs create
+```
 
-(Note) If you wish to set up a profile that doesn't use normal profile directories (i.e one that was lauched with command-line such as `firefox.exe -profile "C:\test\testprofile"` or with portable-apps launcher) then the startupCache folder will be in the profile root folder.
-
-</details>
+AI 协作规范与兼容性指南详见 [`AGENTS.md`](AGENTS.md) 与 [`docs/agent-guides/README.md`](docs/agent-guides/README.md)。
