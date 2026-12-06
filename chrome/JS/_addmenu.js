@@ -50,8 +50,8 @@ new function () {
             },
         },
         {label: "用户名Username", input_text: "你的用户名", image: " "},
-        {label: "邮箱E-mail", input_text: "你的邮箱@qqcom", image: " "},
-        {label: "网站Website", input_text: "http://www.yoursite.com", image: " "},
+        {label: "邮箱E-mail", input_text: "你的邮箱@qq.com", image: " "},
+        {label: "网站Website", input_text: "https://www.yoursite.com", image: " "},
         {},
         {label: "不明觉厉~~~", input_text: "虽然不知道LZ在说什么但是感觉很厉害的样子～", image: " "},
         {

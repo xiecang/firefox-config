@@ -1,6 +1,8 @@
 /*@name         RunningCheese Firefox
   @author       RunningCheese
   @homepage     https://www.runningcheese.com
+  @version      2026-04-04
+  @version      2025-03-06
   @version      2021-07-22
   @version      2020-09-24
   @version      2020-07-04
@@ -14,6 +16,35 @@
 
 @-moz-document url-prefix(about:newtab), url-prefix(about:home) {
 
+    /*隐藏 Firefox Logo*/
+    .logo-and-wordmark {
+        display: none !important;
+    }
+
+    /*图标文字调整*/
+    .top-sites-list .top-site-outer .title .title-label,
+    .fields-and-preview .top-site-outer .title .title-label {
+        text-overflow: ellipsis;
+        white-space: nowrap !important;
+        max-width: 80px;
+    }
+
+
+    .ds-top-sites {
+        margin-left: -25px !important;
+    }
+
+    .top-site-outer .top-site-inner > a {
+        padding: 20px 16px 4px !important;
+        margin-bottom: -10px !important;
+    }
+
+
+    /*.top-site-outer {*/
+    /*    margin: 0px 5px !important;*/
+    /*}*/
+
+
     /*隐藏部分内容*/
     .icon.icon-pin-small {
         display: none !important;
@@ -26,7 +57,6 @@
         /*https://www.caojiefeng.com/api/bing/1920.php 也可*/
         /*https://api.dujin.org/bing/1920.php 也可*/
         background-image: url("https://api.xiecang.cc/v1/bing") !important;
-        /*--uc-newTab-wallpaper: url("https://api.xiecang.cc/v1/bing") !important;*/
         background-size: cover !important;
         background-position: center !important;
     }
@@ -60,10 +90,11 @@
     .top-site-outer .tile,
     .rich-icon,
     .icon-wrapper {
-        border-radius: 26% !important;
+        border-radius: 25% !important;
         opacity: 1 !important;
         width: 76px !important;
         height: 76px !important;
+        border: none !important;
     }
 
 
@@ -78,5 +109,734 @@
     .top-site-outer .tile .icon-wrapper.letter-fallback::before {
         top: 0px !important; /* Original: 6px */
     }
+
+
 }
 
+
+/* ===================================== 图标美化 ===================================== */
+
+/*自定义网站缩略图用.icon-wrapper，自带热门网站用.rich-icon*/
+
+.rich-icon {
+    background-size: 100% !important;
+}
+
+[   href*="facebook.com"] .icon-wrapper, [href*="facebook.com"] .rich-icon {
+    background: #ffffff url(../newtab/facebook.svg) center center no-repeat !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="facebook.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="facebook.com"] .default-icon {
+    display: none !important;
+}
+
+
+[  href*="feedly.com"] .icon-wrapper, [href*="feedly.com"] .rich-icon {
+    background: #ffffff url(../newtab/feedly.svg) center center no-repeat !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="feedly.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="feedly.com"] .default-icon {
+    display: none !important;
+}
+
+
+[  href*="inoreader.com"] .icon-wrapper, [href*="inoreader.com"] .rich-icon {
+    background: #ffffff url(../newtab/inoreader.svg) center center no-repeat !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="inoreader.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="inoreader.com"] .default-icon {
+    display: none !important;
+}
+
+
+[  href*="innoreader.com"] .icon-wrapper, [href*="innoreader.com"] .rich-icon {
+    background: #ffffff url(../newtab/inoreader.svg) center center no-repeat !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="innoreader.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="innoreader.com"] .default-icon {
+    display: none !important;
+}
+
+
+[  href*="getpocket.com"] .icon-wrapper, [href*="getpocket.com"] .rich-icon {
+    background: #ffffff url(../newtab/pocket.svg) center center no-repeat !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="getpocket.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="getpocket.com"] .default-icon {
+    display: none !important;
+}
+
+
+[   href*="music.163.com"] .icon-wrapper, [href*="music.163.com"] .rich-icon {
+    background: #ffffff url(../newtab/music163.svg) center center no-repeat !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="music.163.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="music.163.com"] .default-icon {
+    display: none !important;
+}
+
+
+[   href*="www.youku.com"] .icon-wrapper, [href*="www.youku.com"] .rich-icon {
+    background: #fff url(../newtab/youku.svg) no-repeat center !important;
+    background-size: cover !important;
+}
+
+[   href*="www.youku.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="www.youku.com"] .default-icon {
+    display: none !important;
+}
+
+
+[   href*="instagram.com"] .icon-wrapper, [href*="instagram.com"] .rich-icon {
+    background: #ffffff url(../newtab/instagram.svg) center center no-repeat !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="instagram.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="instagram.com"] .default-icon {
+    display: none !important;
+}
+
+
+[   href*="www.weibo.com"] .rich-icon, [href*="www.weibo.com"] .rich-icon {
+    background: #ffffff url(../newtab/weibo.svg) center center no-repeat !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="www.weibo.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="www.weibo.com"] .default-icon {
+    display: none !important;
+}
+
+
+[   href*="tophub.today"] .icon-wrapper, [href*="tophub.today"] .rich-icon {
+    background: #ffffff url(../newtab/tophub.svg) center center no-repeat !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="tophub.today"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="tophub.today"] .default-icon {
+    display: none !important;
+}
+
+
+[   href*="www.douban.com"] .icon-wrapper, [href*="www.douban.com"] .rich-icon {
+    background: #ffffff url(../newtab/douban.svg) center center no-repeat !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="www.douban.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="www.douban.com"] .default-icon {
+    display: none !important;
+}
+
+
+[   href*="www.zhihu.com"] .icon-wrapper, [href*="www.zhihu.com"] .rich-icon {
+    background: #ffffff url(../newtab/zhihu.svg) center center no-repeat !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="www.zhihu.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="www.zhihu.com"] .default-icon {
+    display: none !important;
+}
+
+
+[   href*="runningcheese.com"] .icon-wrapper, [href*="runningcheese.com"] .rich-icon {
+    background: #ffffff url(../newtab/runningcheese.svg) center center no-repeat !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="runningcheese.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="runningcheese.com"] .default-icon {
+    display: none !important;
+}
+
+
+[   href*="www.twitter.com"] .icon-wrapper, [href*="www.twitter.com"] .rich-icon {
+    background: #ffffff url(../newtab/twitter.svg) center center no-repeat !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="www.twitter.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="www.twitter.com"] .default-icon {
+    display: none !important;
+}
+
+
+[   href*="tieba.baidu.com"] .icon-wrapper, [href*="tieba.baidu.com"] .rich-icon {
+    background: #3472F5 url(../newtab/baidu.svg) center center no-repeat !important;
+    background-size: 90% 90% !important;
+}
+
+[   href*="tieba.baidu.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="tieba.baidu.com"] .default-icon {
+    display: none !important;
+}
+
+
+[   href*="pan.baidu.com"] .icon-wrapper, [href*="pan.baidu.com"] .rich-icon {
+    background: #ffffff url(../newtab/baiduyun.svg) center center no-repeat !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="pan.baidu.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="pan.baidu.com"] .default-icon {
+    display: none !important;
+}
+
+
+[   href*="www.bilibili.com"] .icon-wrapper, [href*="www.bilibili.com"] .rich-icon {
+    background: #ffffff url(../newtab/bilibili.svg) center center no-repeat !important;
+    background-size: 100% 100% !important;
+}
+
+[  href*="www.bilibili.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="www.bilibili.com"] .default-icon {
+    display: none !important;
+}
+
+
+/*-------------Weixn----------------*/
+
+
+[   href*="wx.qq.com"] .icon-wrapper, [href*="wx.qq.com"] .rich-icon {
+    background: #ffffff url(../newtab/weixin.svg) center center no-repeat !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="wx.qq.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="wx.qq.com"] .default-icon {
+    display: none !important;
+}
+
+
+[   href*="mp.weixin.qq.com"] .icon-wrapper, [href*="mp.weixin.qq.com"] .rich-icon {
+    background: #ffffff url(../newtab/weixin.svg) center center no-repeat !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="mp.weixin.qq.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="mp.weixin.qq.com"] .default-icon {
+    display: none !important;
+}
+
+
+[   href*="weread.qq.com"] .icon-wrapper, [href*="weread.qq.com"] .rich-icon {
+    background: #ffffff url(../newtab/weread-qq.svg) center center no-repeat !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="weread.qq.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="weread.qq.com"] .default-icon {
+    display: none !important;
+}
+
+
+/*-------------Youtube----------------*/
+
+
+[   href*="www.youtube.com"] .icon-wrapper, [href*="www.youtube.com"] .rich-icon {
+    background: #ffffff url(../newtab/youtube.svg) center center no-repeat !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="www.youtube.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="www.youtube.com"] .default-icon {
+    display: none !important;
+}
+
+/*-------------Github----------------*/
+
+
+[   href*="github.com"] .icon-wrapper, [href*="github.com"] .rich-icon {
+    background: #ffffff url(../newtab/github.svg) center center no-repeat !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="github.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="github.com"] .default-icon {
+    display: none !important;
+}
+
+
+/*-------------抖音----------------*/
+
+
+[   href*="www.douyin.com"] .icon-wrapper, [href*="www.douyin.com"] .rich-icon {
+    background: #fff url(../newtab/douyin.svg) no-repeat center !important;
+    background-size: cover !important;
+}
+
+[   href*="www.douyin.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="www.douyin.com"] .default-icon {
+    display: none !important;
+}
+
+
+[   href*="hupu.com"] .icon-wrapper, [href*="hupu.com"] .rich-icon {
+    background: #fff url(../newtab/hupu.svg) no-repeat center !important;
+    background-size: cover !important;
+}
+
+[   href*="hupu.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="hupu.com"] .default-icon {
+    display: none !important;
+}
+
+
+/*-------------小红书----------------*/
+
+
+[   href*="www.xiaohongshu.com"] .icon-wrapper, [href*="www.xiaohongshu.com"] .rich-icon {
+    background: #fff url(../newtab/xiaohongshu.svg) no-repeat center !important;
+    background-size: cover !important;
+}
+
+[   href*="www.xiaohongshu.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="www.xiaohongshu.com"] .default-icon {
+    display: none !important;
+}
+
+
+/*-------------奶酪清单----------------*/
+
+
+[   href*="runningcheese.com/aaa"] .icon-wrapper, [href*="runningcheese.com/aaa"] .rich-icon {
+    background: #ffffff url(../newtab/list.svg) center center no-repeat !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="runningcheese.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="runningcheese.com"] .default-icon {
+    display: none !important;
+}
+
+
+/*-------------Wikipedia----------------*/
+
+
+[   href*="wikipedia.org"] .icon-wrapper, [href*="wikipedia.org"] .rich-icon {
+    background: #fff url(../newtab/wiki.svg) no-repeat center !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="wikipedia.org"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="wikipedia.org"] .default-icon {
+    display: none !important;
+}
+
+
+/*-------------知识星球----------------*/
+
+
+[   href*="zsxq.com"] .icon-wrapper, [href*="zsxq.com"] .rich-icon {
+    background: #ffffff url(../newtab/zsxq.svg) no-repeat center !important;
+    background-size: 95% 95% !important;
+}
+
+[   href*="zsxq.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="zsxq.com"] .default-icon {
+    display: none !important;
+}
+
+
+/*-------------ChatGPT----------------*/
+
+[   href*="rawchat.cc"] .icon-wrapper, [href*="rawchat.cc"] .rich-icon {
+    background: #ffffff url(../newtab/chatgpt.svg) no-repeat center !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="rawchat.cc"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="rawchat.cc"] .default-icon {
+    display: none !important;
+}
+
+
+[   href*="sharedchat.cn"] .icon-wrapper, [href*="sharedchat.cn"] .rich-icon {
+    background: #ffffff url(../newtab/chatgpt.svg) no-repeat center !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="sharedchat.cn"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="sharedchat.cn"] .default-icon {
+    display: none !important;
+}
+
+
+[   href*="chatgpt.com"] .icon-wrapper, [href*="chatgpt.com"] .rich-icon {
+    background: #ffffff url(../newtab/chatgpt.svg) no-repeat center !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="chatgpt.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="chatgpt.com"] .default-icon {
+    display: none !important;
+}
+
+
+/*-------------Z-library----------------*/
+
+
+[   href*="z-lib"] .icon-wrapper, [href*="z-lib"] .rich-icon {
+    background: #ffffff url(../newtab/zlib.svg) no-repeat center !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="z-lib"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="z-lib"] .default-icon {
+    display: none !important;
+}
+
+[   href*="z-lib"] .icon-wrapper, [href*="z-lib"] .rich-icon {
+    background: #ffffff url(../newtab/zlib.svg) no-repeat center !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="z-lib"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="z-lib"] .default-icon {
+    display: none !important;
+}
+
+
+[   href*="www.runningcheese.com/zlibrary"] .icon-wrapper, [href*="www.runningcheese.com/zlibrary"] .rich-icon {
+    background: #ffffff url(../newtab/zlib.svg) no-repeat center !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="www.runningcheese.com/zlibrary"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="www.runningcheese.com/zlibrary"] .default-icon {
+    display: none !important;
+}
+
+[   href*="www.runningcheese.com/zlibrary"] .icon-wrapper, [href*="www.runningcheese.com/zlibrary"] .rich-icon {
+    background: #ffffff url(../newtab/zlib.svg) no-repeat center !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="www.runningcheese.com/zlibrary"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="www.runningcheese.com/zlibrary"] .default-icon {
+    display: none !important;
+}
+
+
+/*-------------52Pojie----------------*/
+
+
+[   href*="52pojie.cn"] .icon-wrapper, [href*="52pojie.cn"] .rich-icon {
+    background: #ffffff url(../newtab/52pojie.svg) no-repeat center !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="52pojie.cn"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="52pojie.cn"] .default-icon {
+    display: none !important;
+}
+
+
+/*-------------邮箱----------------*/
+
+
+[   href*="mail.qq.com"] .icon-wrapper, [href*="mail.qq.com"] .rich-icon,
+[   href*="mail.163.com"] .icon-wrapper, [href*="mail.163.com"] .rich-icon,
+[   href*="mail.google.com"] .icon-wrapper, [href*="mail.google.com"] .rich-icon,
+[   href*="outlook.live.com"] .icon-wrapper, [href*="outlook.live.com"] .rich-icon {
+    background: #ffffff url(../newtab/mail.svg) no-repeat center !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="mail.qq.com"] .icon-wrapper.letter-fallback::before,
+[   href*="mail.163.com"] .icon-wrapper.letter-fallback::before,
+[   href*="mail.google.com"] .icon-wrapper.letter-fallback::before,
+[   href*="outlook.live.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="mail.qq.com"] .default-icon,
+[   href*="mail.163.com"] .default-icon,
+[   href*="mail.google.com"] .default-icon,
+[   href*="outlook.live.com"] .default-icon {
+    display: none !important;
+}
+
+
+/*-------------Discord----------------*/
+
+
+[   href*="discord.com"] .icon-wrapper, [href*="discord.com"] .rich-icon {
+    background: #586eee url(../newtab/discord.svg) no-repeat center !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="discord.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="discord.com"] .default-icon {
+    display: none !important;
+}
+
+
+[   href*="127.0.0.1:7860"] .icon-wrapper, [href*="127.0.0.1:7860"] .rich-icon {
+    background: #fff url(../newtab/sd.svg) no-repeat center !important;
+    background-size: 90% 90% !important;
+}
+
+[   href*="127.0.0.1:7860"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="127.0.0.1:7860"] .default-icon {
+    display: none !important;
+}
+
+
+[   href*="tinypng.com"] .icon-wrapper, [href*="tinypng.com"] .rich-icon {
+    background: #fff url(../newtab/tinypng.png) no-repeat center !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="tinypng.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="tinypng.com"] .default-icon {
+    display: none !important;
+}
+
+
+[   href*="flomoapp.com"] .icon-wrapper, [href*="flomoapp.com"] .rich-icon {
+    background: #fff url(../newtab/flomo.svg) no-repeat center !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="flomoapp.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="flomoapp.com"] .default-icon {
+    display: none !important;
+}
+
+
+[   href*="web.okjike.com"] .icon-wrapper, [href*="web.okjike.com"] .rich-icon {
+    background: #fff url(../newtab/okjike.svg) no-repeat center !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="web.okjike.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="web.okjike.com"] .default-icon {
+    display: none !important;
+}
+
+
+[   href*="woshipm.com"] .icon-wrapper, [href*="woshipm.com"] .rich-icon {
+    background: #fff url(../newtab/woshipm.svg) no-repeat center !important;
+    background-size: 110% 110% !important;
+}
+
+[   href*="woshipm.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="woshipm.com"] .default-icon {
+    display: none !important;
+}
+
+
+[   href*="reddit.com"] .icon-wrapper, [href*="reddit.com"] .rich-icon {
+    background: #fff url(../newtab/reddit.svg) no-repeat center !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="reddit.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="reddit.com"] .default-icon {
+    display: none !important;
+}
+
+
+[   href*="notion.so"] .icon-wrapper, [href*="notion.so"] .rich-icon {
+    background: #fff url(../newtab/notion.svg) no-repeat center !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="notion.so"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="notion.so"] .default-icon {
+    display: none !important;
+}
+
+
+[   href*="go.itab.link"] .icon-wrapper, [href*="go.itab.link"] .rich-icon {
+    background: #1581FF url(../newtab/itab.svg) no-repeat center !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="go.itab.link"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="go.itab.link"] .default-icon {
+    display: none !important;
+}
+
+
+[   href*="deepseek.com"] .icon-wrapper, [href*="deepseek.com"] .rich-icon {
+    background: #1581FF url(../newtab/deepseek.svg) no-repeat center !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="deepseek.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="deepseek.com"] .default-icon {
+    display: none !important;
+}
+
+
+[   href*="doubao.com"] .icon-wrapper, [href*="doubao.com"] .rich-icon {
+    background: #fff url(../newtab/doubao.png) no-repeat center !important;
+    background-size: 100% 100% !important;
+}
+
+[   href*="doubao.com"] .icon-wrapper.letter-fallback::before {
+    display: none !important;
+}
+
+[   href*="doubao.com"] .default-icon {
+    display: none !important;
+}
+
+    
+
+    

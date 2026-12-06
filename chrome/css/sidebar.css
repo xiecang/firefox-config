@@ -1,13 +1,12 @@
 /* ===================================== 侧边栏 ===================================== */
 
 /*标题栏大小调整*/
-#sidebar-box, #sidebar-header {
+.sidebar-header, #sidebar-header {
     font-size: 1.0em !important;
     padding: 2px !important;
 }
 
 #sidebar-box, #sidebar {
-    overflow: hidden !important;
     max-width: 1200px !important;
     min-width: 5px !important;
 }
@@ -35,6 +34,10 @@
     list-style-image: url("chrome://browser/skin/sidebars-right.svg");
 }
 
+#sidebar-switcher-genai-chat:is(menuitem) {
+    --menuitem-image: url("../icons/chat-sparkle.svg");
+}
+
 #sidebar-box[positionend="true"] #sidebar-reverse-position {
     list-style-image: url("chrome://browser/skin/sidebars.svg");
 }
@@ -48,8 +51,106 @@
 }
 
 
+/*侧边栏历史记录图标*/
+
+#sidebar-history-context-open-in-tab {
+    --menuitem-image: url(../icons/open-in-new.svg);
+}
+
+#sidebar-history-context-menu-container-tab {
+    --menuitem-image: url(../icons/window-private.svg);
+}
+
+#sidebar-history-context-open-in-window {
+    --menuitem-image: url(../icons/window-newtab.svg);
+}
+
+#sidebar-history-context-open-in-private-window {
+    --menuitem-image: url(../icons/privateBrowsing.svg);
+}
+
+#sidebar-history-context-bookmark-page {
+    --menuitem-image: url(../icons/bookmark-add.svg);
+}
+
+#sidebar-history-context-delete-page {
+    --menuitem-image: url(chrome://global/skin/icons/delete.svg);
+}
+
+#sidebar-history-context-forget-site {
+    --menuitem-image: url(../icons/close.svg);
+}
+
+#placesContext_delete_history {
+    --menuitem-image: url(chrome://global/skin/icons/delete.svg);
+}
+
+#placesContext_deleteHost {
+    --menuitem-image: url(../icons/close.svg);
+}
+
+#sidebar-history-context-copy-link {
+    --menuitem-image: url(../icons/link.svg);
+}
+
+#placesContext_createBookmark {
+    --menuitem-image: url(../icons/bookmark-add.svg);
+}
+
+#placesContext_showInFolder {
+    --menuitem-image: url(chrome://global/skin/icons/folder.svg);
+}
+
+#sidebar-switcher-megalist {
+    --menuitem-image: url(../icons/key-multiple.svg);
+}
 
 
+/*侧边栏 同步标签页图标*/
+
+#syncedTabsOpenSelected {
+    --menuitem-image: url(../icons/window-tab.svg);
+}
+
+#syncedTabsOpenSelectedInTab {
+    --menuitem-image: url(../icons/window-newtab.svg);
+}
+
+#syncedTabsOpenSelectedInContainerTab {
+    --menuitem-image: url(../icons/window-private.svg);
+}
+
+#syncedTabsOpenSelectedInWindow {
+    --menuitem-image: url(../icons/tab-multiple.svg);
+}
+
+#syncedTabsOpenSelectedInPrivateWindow {
+    --menuitem-image: url(../icons/privateBrowsing.svg);
+}
+
+#syncedTabsBookmarkSelected {
+    --menuitem-image: url(../icons/bookmark-add.svg);
+}
+
+#syncedTabsCopySelected {
+    --menuitem-image: url(../icons/link.svg);
+}
+
+#syncedTabsRefresh {
+    --menuitem-image: url(../icons/refresh-cw.svg);
+}
 
 
+/*垂直侧边栏元素隐藏*/
+#sidebarRevampSeparator {
+    display: none !important;
+}
+
+
+/*垂直侧边栏隐藏下方的图标*/
+@media -moz-pref("sidebar.verticalTabs") {
+    .actions-list > *:not([view="viewBookmarksSidebar"]):not([view="viewHistorySidebar"]):not([view="viewGenaiChatSidebar"]):not([view="viewCustomizeSidebar"]):not([view="viewTabsSidebar"]) {
+        display: none !important;
+    }
+}
 

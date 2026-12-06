@@ -1,8 +1,18 @@
+// ==UserScript==
+// @author MrOtherGuy
+// @version 0.10.16
+// @homepageURL https://github.com/MrOtherGuy/fx-autoconfig
+// @updateURL https://raw.githubusercontent.com/MrOtherGuy/fx-autoconfig/refs/heads/master/profile/chrome/utils/boot.sys.mjs
+// ==/UserScript==
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
-import { loaderModuleLink, Pref, FileSystem, windowUtils, showNotification, startupFinished, restartApplication, escapeXUL, toggleScript } from "chrome://userchromejs/content/utils.sys.mjs";
+import { loaderModuleLink, Pref, FileSystem, windowUtils, showNotification, startupFinished, restartApplication, escapeXUL, toggleScript, extractScriptHeader, extractStyleHeader, checkLoaderUpdate, L10n } from "chrome://userchromejs/content/utils.sys.mjs";
 
-const FX_AUTOCONFIG_VERSION = "0.10.3";
 console.warn( "Browser is executing custom scripts via autoconfig" );
+
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
+    ActorManagerParent: 'resource://gre/modules/ActorManagerParent.sys.mjs'
+});
 
 const APP_VARIANT = (() => {
   let is_tb = AppConstants.BROWSER_CHROME_URL.startsWith("chrome://messenger");
@@ -22,20 +32,39 @@ const BROWSERCHROME = (() => {
 
 const PREF_ENABLED = 'userChromeJS.enabled';
 const PREF_SCRIPTSDISABLED = 'userChromeJS.scriptsDisabled';
+const PREF_EXPERIMENTAL = 'userChromeJS.experimental.enabled';
 
 function getDisabledScripts(){
   return Services.prefs.getStringPref(PREF_SCRIPTSDISABLED,"").split(",")
 }
 
+const MODULE_LOADER = new (function(){
+  let compiledScript = null;
+  let promise = ChromeUtils.compileScript("chrome://userchromejs/content/module_loader.mjs");
+  promise.then(s => { compiledScript = s });
+  
+  this.ready = () => {
+    if(compiledScript){
+      return Promise.resolve(compiledScript)
+    }
+    return promise
+  }
+  return this
+})();
+
+const ScriptType = Object.freeze({
+  STYLE: Symbol("style"),
+  SCRIPT: Symbol("script"),
+  LOADER: Symbol("loader"),
+  UNKNOWN: Symbol("unknown")
+});
+
 class ScriptData {
-  #preCompiledESM;
-  #preCompileFailed;
-  #preCompiling;
   #preLoadedStyle;
   #chromeURI;
   #isRunning = false;
   #injectionFailed = false;
-  constructor(leafName, headerText, noExec, isStyle){
+  constructor(leafName, headerText, noExec, scriptType){
     const hasLongDescription = (/^\/\/\ @long-description/im).test(headerText);
     this.filename = leafName;
     this.name = headerText.match(/\/\/ @name\s+(.+)\s*$/im)?.[1];
@@ -57,15 +86,22 @@ class ScriptData {
     this.inbackground = this.filename.endsWith(".sys.mjs") || /\/\/ @backgroundmodule\b/.test(headerText);
     this.ignoreCache = /\/\/ @ignorecache\b/.test(headerText);
     this.manifest = headerText.match(/\/\/ @manifest\s+(.+)\s*$/im)?.[1];
-    this.type = isStyle ? "style" : "script";
-    this.styleSheetMode = isStyle 
+    this.type = scriptType;
+    this.styleSheetMode = scriptType === ScriptType.STYLE
       ? headerText.match(/\/\/ @stylemode\s+(.+)\s*$/im)?.[1] === "agent_sheet"
         ? "agent" : "author"
       : null;
     this.useFileURI = /\/\/ @usefileuri\b/.test(headerText);
-    this.noExec = isStyle || noExec;
-    
-    if(this.inbackground || this.styleSheetMode === "agent" || (!isStyle && noExec)){
+    this.noExec = scriptType === ScriptType.STYLE || noExec;
+    // Looks a bit funky, but we only allow windowActor if matches is also specified
+    let windowActor = scriptType === ScriptType.SCRIPT ? headerText.match(/\/\/ @WindowActor\s+(.+)\s*$/im)?.[1] : null;
+    this.actorMatches = windowActor
+      ? headerText.match(/\/\/ @WindowActorMatches\s+(.+)\s*$/im)?.[1]
+      : null;
+    this.windowActor = this.actorMatches
+      ? windowActor
+      : null;
+    if(this.inbackground || this.styleSheetMode === "agent" || (scriptType === ScriptType.SCRIPT && noExec)){
       this.regex = null;
       this.loadOrder = -1;
     }else{
@@ -100,51 +136,29 @@ class ScriptData {
   get isRunning(){
     return this.#isRunning
   }
+  setRunning(){
+    this.#isRunning = true
+  }
+  markScriptInjectionFailure(){
+    this.#injectionFailed = true
+  }
   get chromeURI(){
     if(!this.#chromeURI){
-      this.#chromeURI = this.type === "style"
+      this.#chromeURI = this.type === ScriptType.STYLE
         ? Services.io.newURI(`chrome://userstyles/skin/${this.filename}`)
-        : Services.io.newURI(`chrome://userscripts/content/${this.filename}`)
+        : this.type === ScriptType.LOADER
+          ? Services.io.newURI(`chrome://userchromejs/content/${this.filename}`)
+          : Services.io.newURI(`chrome://userscripts/content/${this.filename}`)
     }
     return this.#chromeURI
   }
   get referenceURI(){
-    return this.useFileURI && this.type === "style"
+    return this.useFileURI && this.type === ScriptType.STYLE
       ? FileSystem.convertChromeURIToFileURI(this.chromeURI)
       : this.chromeURI
   }
   get preLoadedStyle(){
     return this.#preLoadedStyle
-  }
-  static preCompileMJS(aScript){
-    if(aScript.#preCompiledESM){
-      return Promise.resolve(aScript.#preCompiledESM)
-    }
-    if(aScript.#preCompileFailed){
-      return Promise.resolve(null);
-    }
-    if(aScript.#preCompiling){
-      return aScript.#preCompiling
-    }
-    aScript.#preCompiling = new Promise(resolve => {
-      ChromeUtils.compileScript(
-`data:,"use strict";
-import("${aScript.chromeURI.spec}")
-.catch(e=>{ throw new Error(e.message,"${aScript.filename}",e.lineNumber) })`
-      )
-      .then( script => {
-        aScript.#preCompiledESM = script;
-        resolve(script);
-      })
-      .catch( (ex) => resolve(ScriptData.onCompileRejection(ex,aScript)) )
-      .finally(()=>{aScript.#preCompiling = null})
-    });
-    return aScript.#preCompiling
-  }
-  static onCompileRejection(ex,script){
-    script.#preCompileFailed = true;
-    console.error(`@ ${script.filename}: script couldn't be compiled because:`,ex);
-    return null
   }
   static preLoadAuthorStyle(aStyle){
     if(aStyle.#injectionFailed){
@@ -162,54 +176,21 @@ import("${aScript.chromeURI.spec}")
     aStyle.#isRunning = true;
     return true
   }
-  
-  static tryLoadScriptIntoWindow(aScript,win){
-    if(aScript.regex === null || !aScript.regex.test(win.location.href)){
+  static tryLoadStyleIntoWindow(aStyle,win){
+    if(aStyle.styleSheetMode !== "author" || !aStyle.regex?.test(win.location.href)){
       return
     }
-    if(aScript.type === "style" && aScript.styleSheetMode === "author"){
-      if(!aScript.#preLoadedStyle){
-        let success = ScriptData.preLoadAuthorStyle(aScript);
-        if(!success){
-          return
-        }
+    if(!aStyle.#preLoadedStyle){
+      let success = ScriptData.preLoadAuthorStyle(aStyle);
+      if(!success){
+        return
       }
-      win.windowUtils.addSheet(aScript.#preLoadedStyle,Ci.nsIDOMWindowUtils.AUTHOR_SHEET);
-      return
     }
-    if (aScript.inbackground || aScript.noExec) {
-      return
-    }
-    if(aScript.onlyonce && aScript.#isRunning) {
-      return
-    }
-    
-    const injection = aScript.isESM
-      ? ScriptData.injectESMIntoGlobal(aScript,win)
-      : ScriptData.injectClassicScriptIntoGlobal(aScript,win);
-    injection
-    .catch(ex => {
-      console.error(new Error(`@ ${aScript.filename}:${ex.lineNumber}`,{cause:ex}));
-    })
+    win.windowUtils.addSheet(aStyle.#preLoadedStyle,Ci.nsIDOMWindowUtils.AUTHOR_SHEET);
+    return
   }
   static markScriptRunning(aScript){
     aScript.#isRunning = true;
-  }
-  static injectESMIntoGlobal(aScript,aGlobal){
-    return new Promise((resolve,reject) => {
-      ScriptData.preCompileMJS(aScript)
-      .then(script => {
-        if(script){
-          script.executeInGlobal(aGlobal);
-          aScript.#isRunning = true;
-        }
-      })
-      .then(resolve)
-      .catch( ex => {
-        aScript.#injectionFailed = true;
-        reject(ex)
-      })
-    })
   }
   static injectClassicScriptIntoGlobal(aScript,aGlobal){
     try{
@@ -227,6 +208,13 @@ import("${aScript.chromeURI.spec}")
       return Promise.reject(ex)
     }
   }
+  static createDummyScript(leafName, headerText, noExec, scriptType, isRunning = false){
+    let data = new ScriptData(leafName, headerText, noExec, scriptType);
+    if(isRunning){
+      ScriptData.markScriptRunning(data);
+    }
+    return data
+  }
   static registerScriptManifest(aScript){
     if(aScript.#isRunning){
       return
@@ -239,32 +227,48 @@ import("${aScript.chromeURI.spec}")
       console.warn(`Script '${aScript.filename}' tried to register a manifest but requested file '${aScript.manifest}' doesn't exist`);
     }
   }
-  static extractScriptHeader(aFSResult){
-    return aFSResult.content()
-      .match(/^\/\/ ==UserScript==\s*[\n\r]+(?:.*[\n\r]+)*?\/\/ ==\/UserScript==\s*/m)?.[0] || ""
-  }
-  static extractStyleHeader(aFSResult){
-    return aFSResult.content()
-      .match(/^\/\* ==UserScript==\s*[\n\r]+(?:.*[\n\r]+)*?\/\/ ==\/UserScript==\s*\*\//m)?.[0] || ""
+  static buildScriptActorDefinition(aActorName,aMatches){
+    let matches = JSON.parse(aMatches);
+    if(!Array.isArray(matches)){
+      matches = [matches]
+    }
+    if(!matches.every(a => typeof a === "string")){
+      throw new Error(`${aScript.filename}: WindowActorMatches for '${aActorName}' includes non-strings`)
+    }
+    return {
+      parent: {
+        esModuleURI: `chrome://userscripts/content/${aActorName}/${aActorName}Parent.sys.mjs`
+      },
+      child: {
+        esModuleURI: `chrome://userscripts/content/${aActorName}/${aActorName}Child.sys.mjs`,
+        events: {
+          DOMContentLoaded: {}
+        }
+      },
+      matches: matches,
+      remoteTypes: ["privilegedabout",null,"parent"],
+      includeChrome: true,
+      allFrames: true
+    }
   }
   static fromScriptFile(aFile){
     if(aFile.fileSize < 24){
       // Smaller files can't possibly have a valid header
       // This also means that we successfully generate a ScriptData for *folders* named "xx.uc.js"...
-      return new ScriptData(aFile.leafName,"",aFile.fileSize === 0,false)
+      return new ScriptData(aFile.leafName,"",aFile.fileSize === 0,ScriptType.SCRIPT)
     }
     const result = FileSystem.readNSIFileSyncUncheckedWithOptions(aFile,{ metaOnly: true });
-    const headerText = this.extractScriptHeader(result);
+    const headerText = extractScriptHeader(result);
     // If there are less than 2 bytes after the header then we mark the script as non-executable. This means that if the file only has a header then we don't try to inject it to any windows, since it wouldn't do anything.
-    return new ScriptData(aFile.leafName, headerText, headerText.length > aFile.fileSize - 2,false);
+    return new ScriptData(aFile.leafName, headerText, headerText.length > aFile.fileSize - 2,ScriptType.SCRIPT);
   }
   static fromStyleFile(aFile){
     if(aFile.fileSize < 24){
       // Smaller files can't possibly have a valid header
-      return new ScriptData(aFile.leafName,"",true,true)
+      return new ScriptData(aFile.leafName,"",true,ScriptType.STYLE)
     }
     const result = FileSystem.readNSIFileSyncUncheckedWithOptions(aFile,{ metaOnly: true });
-    return new ScriptData(aFile.leafName, this.extractStyleHeader(result), true,true);
+    return new ScriptData(aFile.leafName, extractStyleHeader(result), true,ScriptType.STYLE);
   }
 }
 
@@ -282,7 +286,8 @@ function showgBrowserNotification(){
     buttons: [{
       label: "Why am I seeing this?",
       callback: (notification) => {
-        notification.ownerGlobal.openWebLinkIn(
+        const owner = notification.documentGlobal || notification.ownerGlobal;
+        owner.openWebLinkIn(
           "https://github.com/MrOtherGuy/fx-autoconfig#startup-error",
           "tab"
         );
@@ -310,8 +315,6 @@ function maybeShowBrokenNotification(window){
   );
 }
 
-
-
 function updateMenuStatus(event){
   const menu = event.target;
   if(!menu.id === "menuUserScriptsPopup"){
@@ -330,27 +333,66 @@ function updateMenuStatus(event){
   }
 }
 
+function checkLoaderUpdateWhenIdle(){
+  const idleService = Cc[
+    "@mozilla.org/widget/useridleservice;1"
+  ].getService(Ci.nsIUserIdleService);
+  const updateCheckObserver = (subject,topic,data) => {
+    if(topic === "idle"){
+      idleService.removeIdleObserver(updateCheckObserver,10);
+      const ignoreVersionPref = "userChromeJS.updates.ignore-version";
+      checkLoaderUpdate({ ignoreVersion: Services.prefs.getStringPref(ignoreVersionPref,""), ignoreIfAlreadyChecked: true})
+    }
+  };
+  idleService.addIdleObserver(updateCheckObserver, 10)
+}
+
 class UserChrome_js{
   constructor(){
     this.scripts = [];
     this.styles = [];
     this.SESSION_RESTORED = false;
     this.IS_ENABLED = Services.prefs.getBoolPref(PREF_ENABLED,false);
+    this.EXPERIMENTS_ENABLED = Services.prefs.getBoolPref(PREF_EXPERIMENTAL,false);
     this.isInitialWindow = true;
     this.initialized = false;
     this.init();
   }
-  registerScript(aScript,isDisabled){
-    if(aScript.type === "script"){
+  registerScript(aScript,isDisabled,aBuiltActorMap){
+    if(aScript.type === ScriptType.SCRIPT){
       this.scripts.push(aScript);
     }else{
       this.styles.push(aScript);
     }
-    if(!isDisabled && aScript.manifest){
+    if(isDisabled){
+      return true
+    }
+    if(aScript.manifest){
       try{
         ScriptData.registerScriptManifest(aScript);
       }catch(ex){
         console.error(new Error(`@ ${aScript.filename}`,{cause:ex}));
+      }
+    }
+    if(aScript.windowActor){
+      if(this.EXPERIMENTS_ENABLED){
+        const { windowActor } = aScript;
+        if(!/[A-Za-z][A-Za-z0-9_]*/.test(windowActor)){
+          console.warn(`${aScript.filename}: WindowActor name '${windowActor}' is not acceptable`)
+          return isDisabled
+        }
+        if(aBuiltActorMap.has(windowActor)){
+          console.warn(`${aScript.filename}: WindowActor '${windowActor}' already in use `)
+          return isDisabled
+        }
+        try{
+          let def = ScriptData.buildScriptActorDefinition(windowActor,aScript.actorMatches);
+          aBuiltActorMap.set(windowActor,def);
+        }catch(ex){
+          console.error(new Error(`@ ${aScript.filename}`,{cause:ex}));
+        }
+      }else{
+        console.warn(`fx-autoconfig: Script '${aScript.filename}' tries to use WindowActor - an experimental feature that is currently disabled.`)
       }
     }
     return isDisabled
@@ -359,7 +401,7 @@ class UserChrome_js{
     if(this.initialized){
       return
     }
-    loaderModuleLink.setup(this,FX_AUTOCONFIG_VERSION,AppConstants.MOZ_APP_DISPLAYNAME_DO_NOT_USE,APP_VARIANT,ScriptData);
+    loaderModuleLink.setup(this,AppConstants.MOZ_APP_DISPLAYNAME_DO_NOT_USE,APP_VARIANT,ScriptData.createDummyScript,ScriptType);
     
     if(!this.IS_ENABLED){
       Services.obs.addObserver(this, 'domwindowopened', false);
@@ -374,11 +416,12 @@ class UserChrome_js{
     const disabledScripts = getDisabledScripts();
     // load script data
     const scriptDir = FileSystem.getScriptDir();
+    const windowActorDefinitions = new Map();
     if(scriptDir.isDirectory()){
       for(let entry of scriptDir){
         if (/^[A-Za-z0-9]+.*(\.uc\.js|\.uc\.mjs|\.sys\.mjs)$/i.test(entry.leafName)) {
           let script = ScriptData.fromScriptFile(entry);
-          if(this.registerScript(script,disabledScripts.includes(script.filename))){
+          if(this.registerScript(script,disabledScripts.includes(script.filename),windowActorDefinitions)){
             continue // script is disabled
           }
           if(script.inbackground){
@@ -393,9 +436,6 @@ class UserChrome_js{
               console.error(new Error(`@ ${script.filename}:${ex.lineNumber}`,{cause:ex}));
             }
           }
-          if(script.isESM && !script.inbackground){
-            ScriptData.preCompileMJS(script);
-          }
         }
       }
     }
@@ -407,11 +447,20 @@ class UserChrome_js{
           this.registerScript(style,!disabledScripts.includes(style.filename));
         }
       }
-      this.addAgentStyles(this.styles.filter(style => style.styleSheetMode === "agent"));
+      this.addAgentStyles(this.styles.filter(style => style.styleSheetMode === "agent" && !disabledScripts.includes(style.filename)));
+    }
+    if(this.EXPERIMENTS_ENABLED && windowActorDefinitions.size > 0){
+      lazy.ActorManagerParent.addJSWindowActors(Object.fromEntries(Array.from(windowActorDefinitions.entries())));
+      windowActorDefinitions.clear();
     }
     this.scripts.sort((a,b) => a.loadOrder - b.loadOrder);
     this.styles.sort((a,b) => a.loadOrder - b.loadOrder);
     Services.obs.addObserver(this, 'domwindowopened', false);
+
+    if(Services.prefs.getBoolPref("userChromeJS.updates.update-check.enabled",false)){
+      checkLoaderUpdateWhenIdle()
+    }
+
     this.initialized = true;
 
   }
@@ -436,7 +485,7 @@ class UserChrome_js{
         const disabledScripts = getDisabledScripts();
         for(let style of this.styles){
           if(!disabledScripts.includes(style.filename)){
-            ScriptData.tryLoadScriptIntoWindow(style,window)
+            ScriptData.tryLoadStyleIntoWindow(style,window)
           }
         }
       }
@@ -467,17 +516,23 @@ class UserChrome_js{
       }
       // Inject scripts to window
       const disabledScripts = getDisabledScripts();
-      for(let script of this.scripts){
-        if(script.inbackground || script.injectionFailed){
+      // Note, sys.mjs scripts have .regex = null
+      const scriptsForWindow = this.scripts.filter(s => s.regex?.test(window.location.href));
+      
+      // .uc.mjs scripts are loaded via module loader
+      if(scriptsForWindow.some(s => s.isESM && !disabledScripts.includes(s.filename))){
+        MODULE_LOADER.ready().then(m => m.executeInGlobal(window));
+      }
+      
+      for(let script of scriptsForWindow){
+        if(script.isESM || disabledScripts.includes(script.filename) || script.injectionFailed || script.noExec || (script.onlyonce && script.isRunning)) {
           continue
         }
-        if(!disabledScripts.includes(script.filename)){
-          ScriptData.tryLoadScriptIntoWindow(script,window)
-        }
+        ScriptData.injectClassicScriptIntoGlobal(script,window)
       }
       for(let style of this.styles){
         if(!disabledScripts.includes(style.filename)){
-          ScriptData.tryLoadScriptIntoWindow(style,window)
+          ScriptData.tryLoadStyleIntoWindow(style,window)
         }
       }
     }
@@ -507,14 +562,13 @@ class UserChrome_js{
     if(aDoc.location.href !== BROWSERCHROME || !popup){
       return null
     }
-    const window = aDoc.ownerGlobal;
-    
-    window.MozXULElement.insertFTLIfNeeded("toolkit/about/aboutSupport.ftl");
+    const window = aDoc.documentGlobal || aDoc.ownerGlobal;
     let menuFragment = window.MozXULElement.parseXULToFragment(`
       <menu id="userScriptsMenu" label="userScripts">
         <menupopup id="menuUserScriptsPopup">
           <menuseparator></menuseparator>
           <menuitem id="userScriptsMenu-OpenFolder" label="Open folder"></menuitem>
+          <menuitem id="userScriptsMenu-CheckUpdate" label="Check for updates" tooltiptext="Check for updates"></menuitem>
           <menuitem id="userScriptsMenu-Restart" label="Restart" tooltiptext="Toggling scripts requires restart"></menuitem>
           <menuitem id="userScriptsMenu-ClearCache" label="Restart and clear startup cache" tooltiptext="Toggling scripts requires restart"></menuitem>
         </menupopup>
@@ -548,18 +602,22 @@ class UserChrome_js{
         case "userScriptsMenu-ClearCache":
           restartApplication(true);
           break;
+        case "userScriptsMenu-CheckUpdate":
+          checkLoaderUpdate();
+          break;
         default:
           if(ev.target.dataset.filename){
             toggleScript(ev.target.dataset.filename);
           }
       }
     });
-    aDoc.l10n.formatValues(["restart-button-label","clear-startup-cache-label","show-dir-label"])
-    .then(values => {
+    Promise.all([L10n.formatValues(["restart-button-label","clear-startup-cache-label","show-dir-label"]),L10n.formatMessage("update-checkForUpdatesButton")])
+    .then(([values, updateMsg]) => {
       let baseTitle = `${values[0]} ${BRAND_NAME}`;
       aDoc.getElementById("userScriptsMenu-Restart").setAttribute("label", baseTitle);
       aDoc.getElementById("userScriptsMenu-ClearCache").setAttribute("label", values[1].replace("…","") + " & " + baseTitle);
-      aDoc.getElementById("userScriptsMenu-OpenFolder").setAttribute("label",values[2])
+      aDoc.getElementById("userScriptsMenu-OpenFolder").setAttribute("label",values[2]);
+      aDoc.getElementById("userScriptsMenu-CheckUpdate").setAttribute("label",updateMsg.attributes.find(a => a.name === "label")?.value || "Check for updates");
     });
     return popup.querySelector("#userScriptsMenu");
   }
@@ -576,13 +634,32 @@ class UserChrome_js{
     return
   }
   observe(aSubject, aTopic, aData) {
-    aSubject.addEventListener('DOMContentLoaded', this, {once: !this.PERSISTENT_DOMCONTENT_CALLBACK, capture: true});
+    if(aSubject.document.isUncommittedInitialDocument){
+      const parent = aSubject.parent;
+      aSubject.addEventListener("DOMContentLoaded",()=>{
+        // If there's any better way to know if the subject is a dialog
+        // or not then please fix this.
+        // Note! window chromeFlag openas_dialog doesn't tell "dialoginess"
+        // for this purpose.
+        const isDialoglike = !aSubject.toolbar?.visible;
+        if(isDialoglike){
+          this.onDOMContent(aSubject.document);
+          if(this.PERSISTENT_DOMCONTENT_CALLBACK){
+            aSubject.addEventListener('DOMContentLoaded', this, { capture: true});
+          }
+          return
+        }
+        parent.addEventListener("DOMContentLoaded",this,{once: !this.PERSISTENT_DOMCONTENT_CALLBACK, capture: true})
+      },{once:true})
+    }else{
+      aSubject.addEventListener('DOMContentLoaded', this, {once: !this.PERSISTENT_DOMCONTENT_CALLBACK, capture: true});
+    }
   }
   
   handleEvent(aEvent){
     switch (aEvent.type){
       case "DOMContentLoaded":
-        this.onDOMContent(aEvent.originalTarget);
+        this.onDOMContent(aEvent.target);
         break;
       default:
         console.warn(new Error("unexpected event received",{cause:aEvent}));

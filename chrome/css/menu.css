@@ -1,6 +1,11 @@
-
 /* ===================================== 菜单栏 ===================================== */
 
+
+/*屏蔽Alt切换菜单 Block Alt Key to Show Menubar*/
+
+#toolbar-menubar [autohide="true"] {
+    display: none !important;
+}
 
 
 /*粘贴并转到置顶 Paste and Go Stick on Top*/
@@ -34,8 +39,16 @@ menuitem[anonid="paste-and-go"] {
 }
 
 
-/*隐藏标签右键菜单 Hide tabs menu option*/
-
+/*隐藏标签页右键菜单 Hide tabs menu option*/
+#context_tabStateSeparator,
+#context_reloadTab,
+#context_selectAllTabs + menuseparator,
+#context_toggleMuteTab,
+#context_toggleMuteSelectedTabs,
+/*#context_askChat,*/
+/*#context_askChat + menuseparator,*/
+#context_bookmarkTab,
+#context_undoCloseTab,
 #addMenu-tab-insertpoint,
 .share-tab-url-item,
 #context_shareTabURL,
@@ -129,10 +142,12 @@ menuitem[anonid="paste-and-go"] {
     order: 3 !important;
 }
 
-
+#context-sep-copylink,
+#context-sep-sharing,
 #saladict_crimx_com-menuitem-_saladict_container {
     order: 4 !important;
 }
+
 
 #_5efceaa7-f3a2-4e59-a54b-85319448e305_-menuitem-_toggleTranslatePage,
 [id*="_386a2b8d-c7a2-457d-9882-983f17a4ad77_-menuitem-"],
@@ -140,6 +155,7 @@ menuitem[anonid="paste-and-go"] {
 #_036a55b4-5e72-4d05-a06c-cba2dfcc134a_-menuitem-_translate-web-page {
     order: 5 !important;
 }
+
 
 #_446900e4-71c2-419f-a6a7-df9c091e268b_-menuitem-_root,
 #firelomo_firefox_7sdre_am-menuitem-_FIRELOMO_MENU_ID_SEND_TO_FLOMO,
@@ -156,12 +172,17 @@ menuitem[anonid="paste-and-go"] {
     order: 8 !important;
 }
 
+#context-viewpartialsource-selection,
 #context-viewsource {
     order: 10 !important;
 }
 
 
 /*IDM、NDM 排在最后面*/
+#context-open-in-edge,
+#context-open-page-in-edge,
+#context-open-in-safari,
+#context-open-page-in-safari,
 [id*="mozilla_cc3_internetdownloadmanager_com-menuitem-"],
 [id*="_64d3e6d6-8a71-4443-b60b-a9b12ff1ec14_-menuitem-"] {
     order: 99 !important;
@@ -169,10 +190,18 @@ menuitem[anonid="paste-and-go"] {
 
 
 /*隐藏页面右键菜单 Hide Page menu option*/
+#context-sep-sharing,
+#context-sep-open,
+#context-open-page-in-edge + menuseparator,
+#context-open-page-in-safari + menuseparator,
+#context-copy-link-to-highlight,
+#context-copy-clean-link-to-highlight,
+    /*#context-sep-highlights,*/
+    /*#context-sep-bidi,*/
+#context-translate-selection,
 #context-stripOnShareLink,
 #context-sep-selectall,
 #spell-suggestions-separator,
-#context-sep-bidi,
 #context-bookmarkpage,
 #context-sep,
 /*#side-view_mozilla_org-menuitem-_open-in-sidebar,*/
@@ -186,10 +215,11 @@ menuitem[anonid="paste-and-go"] {
 #context-inspect-a11y,
 #tabContextMenu #_cd7e22de-2e34-40f0-aeff-cec824cbccac_-menuitem-_inmypocket-add-item,
 #tabContextMenu [id*="_cd7e22de-2e34-40f0-aeff-cec824cbccac_-menuitem-"],
+/*#side-view_mozilla_org-menuitem-_open-link-in-sidebar,*/
 #context-pocket,
 #context-savepage,
 #context-selectall,
-    /*#inspect-separator,*/
+/*#inspect-separator,*/
 #context-sep-viewbgimage,
 #fill-login,
 #context-keywordfield,
@@ -197,7 +227,7 @@ menuitem[anonid="paste-and-go"] {
     /*#context-sep-selectall,*/
 #context-sendaudio,
 #context-sep-sendlinktodevice,
-    /*#context-inspect,*/
+/*#context-inspect,*/
 #context-viewinfo {
     display: none !important;
 }
@@ -212,6 +242,7 @@ menuitem[anonid="paste-and-go"] {
 
 
 /* 隐藏链接右键菜单 Hidn link menu option*/
+#context-openlinkinusercontext-menu,
 #context-openlinkincurrent,
 #context-openlinkprivate,
 #context-openlink,
@@ -262,7 +293,7 @@ menuitem[anonid="paste-and-go"] {
 
 /*隐藏书签右键菜单 Hide Bookmark Menu Option*/
 [id="placesContext_open:newwindow"],
-/*[id="placesContext_openContainer:tabs"],*/
+[id="placesContext_openContainer:tabs"],
 [id="placesContext_open:newprivatewindow"] {
     display: none;
 }
@@ -277,7 +308,6 @@ menuitem[anonid="paste-and-go"] {
 
 
 /*扩展右键菜单隐藏*/
-
 #_1a80c9a2-91e3-40a6-a259-140fc46151be_-menuitem-_toggle {
     display: none;
 }
@@ -362,7 +392,7 @@ menuitem[anonid="paste-and-go"] {
 #sidebarMenu-popup menuitem,
 #allTabsMenu-allTabsView .subviewbutton,
 #appMenu-multiView .subviewbutton {
-    height: 30px !important;
+    height: 32px !important;
 }
 
 
@@ -380,6 +410,15 @@ menuitem[anonid="paste-and-go"] {
     order: 0 !important;
 }
 
+#appMenu-proton-update-banner::before {
+    content: url(chrome://browser/skin/whatsnew.svg);
+}
+
+#appMenu-fxa-status2::before { /* Don't exist img tag */
+    content: url(chrome://browser/skin/fxa/avatar-empty.svg);
+    margin-top: 6px !important;
+}
+
 #appMenu-fxa-status2:is([fxastatus=signedin], [fxastatus=unverified], [fxastatus=login-failed])::before {
     display: none;
 }
@@ -392,13 +431,118 @@ menuitem[anonid="paste-and-go"] {
     background-image: var(--avatar-image-url) !important;
 }
 
+
+#appMenu-empty-profiles-button, #profiles-manage-profiles-button, #PanelUI-fxa-menu-empty-profiles-button {
+    list-style-image: url(../icons/setting2.svg);
+}
+
+#appMenu-new-tab-button2 {
+    list-style-image: url(../icons/newtab.svg);
+}
+
+/*FF157 Nova 主题*/
+#appMenu-new-ai-window-button {
+    display: none !important;
+    list-style-image: url(../icons/window-newtab.svg);
+}
+
+#appMenu-new-window-button2 {
+    list-style-image: url(chrome://browser/skin/window.svg);
+}
+
+#appMenu-new-private-window-button2 {
+    list-style-image: url(../icons/privateBrowsing.svg);
+}
+
+#appMenu-bookmarks-button {
+    list-style-image: url(chrome://browser/skin/bookmark-hollow.svg);
+}
+
+#appMenu-history-button {
+    list-style-image: url(chrome://browser/skin/history.svg);
+}
+
+#appMenu-downloads-button {
+    list-style-image: url(chrome://browser/skin/downloads/downloads.svg);
+}
+
+#appMenu-passwords-button {
+    list-style-image: url(chrome://browser/skin/login.svg);
+}
+
+#appMenu-extensions-themes-button {
+    list-style-image: url(chrome://mozapps/skin/extensions/extension.svg);
+}
+
+#appMenu-print-button2 {
+    list-style-image: url(../icons/print.svg);
+}
+
+#appMenu-save-file-button2 {
+    list-style-image: url(../icons/save.svg);
+}
+
+#appMenu-find-button2 {
+    list-style-image: url(chrome://global/skin/icons/search-glass.svg);
+}
+
+#appMenu-translate-button {
+    list-style-image: url(../icons/translate.svg);
+}
+
 #appMenu-report-broken-site-button,
 #appMenu_help_reportSiteIssue {
     display: none !important;
 }
 
+#appMenu-report-broken-site-button,
+#appMenu_help_reportSiteIssue {
+    list-style-image: url("chrome://global/skin/icons/lightbulb.svg");
+}
+
+#appMenu-zoom-controls::before {
+    content: url(../icons/screenshot.svg);
+}
+
 #appMenu-zoom-controls .toolbarbutton-text {
     margin-left: -4px !important;
+}
+
+#appMenu-zoom-controls2::before {
+    content: url(../icons/screenshot.svg);
+    margin-left: 4px !important;
+}
+
+#appMenu-settings-button {
+    list-style-image: url(chrome://global/skin/icons/settings.svg);
+}
+
+#appMenu-more-button2 {
+    list-style-image: url(../icons/lab.svg);
+}
+
+#appMenu-help-button2 {
+    list-style-image: url(chrome://global/skin/icons/help.svg);
+}
+
+#appMenu-quit-button2 {
+    list-style-image: url(../icons/quit.svg);
+}
+
+#appMenu-ssb-button {
+    list-style-image: url(../icons/apps.svg);
+}
+
+#appMenu-usercss-button {
+    list-style-image: url(../icons/brush.svg);
+}
+
+#appMenu-floorp-hub-button {
+    list-style-image: url(../icons/menu.svg);
+}
+
+#appMenu-restart-button {
+    list-style-image: url(../icons/reload.svg);
 }
 
 
@@ -411,6 +555,24 @@ menuitem[anonid="paste-and-go"] {
     margin-inline-end: var(--arrowpanel-menuicon-padding);
 }
 
+.syncNowBtn {
+    visibility: visible !important;
+    order: -1 !important;
+    margin-inline-end: var(--arrowpanel-menuicon-padding);
+    margin-top: 3px !important;
+}
+
+.syncnow-label {
+    margin-left: -4px !important;
+}
+
+#PanelUI-fxa-menu-setup-sync-button {
+    list-style-image: url(chrome://browser/skin/sync.svg) !important;
+}
+
+#PanelUI-fxa-menu-connect-device-button {
+    list-style-image: url(../icons/add-device.svg) !important;
+}
 
 #PanelUI-fxa-menu-connect-device-button .toolbarbutton-icon,
 #PanelUI-fxa-menu-account-signout-button .toolbarbutton-icon {
@@ -418,6 +580,18 @@ menuitem[anonid="paste-and-go"] {
     height: 16px !important;
 }
 
+#PanelUI-fxa-menu-sendtab-button {
+    list-style-image: url(../icons/send-to-device.svg) !important;
+}
+
+#PanelUI-fxa-menu-sync-prefs-button,
+#PanelUI-remotetabs-view-managedevices {
+    list-style-image: url(chrome://global/skin/icons/settings.svg) !important;
+}
+
+#PanelUI-fxa-menu-account-signout-button {
+    list-style-image: url(../icons/sign-out.svg) !important;
+}
 
 .PanelUI-remotetabs-notabsforclient-label {
     margin-inline-start: calc(var(--arrowpanel-menuicon-padding) + var(--arrowpanel-menuitem-padding)) !important;
@@ -425,19 +599,116 @@ menuitem[anonid="paste-and-go"] {
 }
 
 
+.pageAction-sendToDevice-device.subviewbutton.sync-menuitem.sendtab-target[clientType=""] {
+    list-style-image: url(../icons/send-to-device.svg);
+}
+
+.pageAction-sendToDevice-device.subviewbutton.sync-menuitem.sendtab-target:not([clientType]) {
+    list-style-image: url(chrome://global/skin/icons/settings.svg);
+}
+
+#PanelUI-fxa-menu-account-signout-button {
+    list-style-image: url(chrome://browser/skin/sign-out.svg);
+}
+
 #PanelUI-sign-out-separator {
     display: none;
 }
 
+
+[data-l10n-id="appmenu-remote-tabs-show-inactive-tabs"] .toolbarbutton-text {
+    margin-left: 0px !important;
+}
+
+[data-l10n-id="appmenu-remote-tabs-show-inactive-tabs"] {
+    margin-left: 13px !important;
+    list-style-image: url(chrome://browser/skin/synced-tabs.svg) !important;
+}
+
+
+/*= 书签面板 Panel - Bookmark =========================================================*/
+
+#panelMenuBookmarkThisPage {
+    list-style-image: url("chrome://browser/skin/bookmark-hollow.svg");
+}
+
+panelMenuBookmarkThisPage[starred] {
+    list-style-image: url("chrome://browser/skin/bookmark.svg");
+}
+
+#panelMenu_searchBookmarks {
+    list-style-image: url("chrome://global/skin/icons/search-glass.svg");
+}
+
+#panelMenu_viewBookmarksToolbar {
+    list-style-image: url("chrome://browser/skin/bookmarks-toolbar.svg");
+}
+
+#panelMenu_showAllBookmarks {
+    list-style-image: url("chrome://browser/skin/bookmark-star-on-tray.svg");
+}
+
+
+/*= 历史面板 Panel - History ==========================================================*/
+
+#appMenuRecentlyClosedTabs {
+    list-style-image: url("chrome://browser/skin/tab.svg");
+}
+
+#appMenuRecentlyClosedWindows {
+    list-style-image: url("chrome://browser/skin/window.svg");
+}
+
+#appMenuSearchHistory {
+    list-style-image: url("chrome://global/skin/icons/search-glass.svg");
+}
+
+#appMenuRestoreSession,
+#appMenu-restoreSession {
+    list-style-image: url("../icons/restore-session.svg");
+}
+
+#appMenuClearRecentHistory {
+    list-style-image: url("chrome://browser/skin/forget.svg");
+}
+
+#PanelUI-historyMore {
+    list-style-image: url("chrome://browser/skin/history.svg");
+}
+
+#appMenu-library-recentlyClosedTabs {
+    list-style-image: url("../icons/movetowindow-16.svg");
+}
+
+#appMenu-library-recentlyClosedWindows {
+    list-style-image: url("../icons/restore-session.svg");
+}
 
 #appmenu-developer-tools {
     margin-left: 32px !important;
 }
 
 
+/*= 资源库面板 Panel - Library ========================================================*/
+
+#appMenu-library-bookmarks-button {
+    list-style-image: url(chrome://browser/skin/bookmark.svg);
+}
+
+#appMenu-library-history-button {
+    list-style-image: url(chrome://browser/skin/history.svg);
+}
+
+#appMenu-library-downloads-button {
+    list-style-image: url(chrome://browser/skin/downloads/downloads.svg);
+}
+
 
 /*= 下载面板 Panel - Downloads ======================================================*/
 
+#downloadsHistory {
+    list-style-image: url(chrome://browser/skin/downloads/downloads.svg);
+}
 
 #downloadsHistory .box-inherit.button-box {
     display: -moz-inline-box !important;
@@ -446,6 +717,37 @@ menuitem[anonid="paste-and-go"] {
 
 /*= 标签栏面板 Tabbar - All Tab Menu ==================================================*/
 
+#allTabsMenu-viewAllTabs {
+    list-style-image: url(../icons/add-device.svg);
+}
+
+#allTabsMenu-syncedTabs {
+    list-style-image: url("chrome://browser/skin/device-phone.svg");
+}
+
+#allTabsMenu-searchTabs {
+    list-style-image: url(chrome://global/skin/icons/search-glass.svg);
+}
+
+#allTabsMenu-closeDuplicateTabs {
+    list-style-image: url(../icons/close.svg);
+}
+
+#allTabsMenu-undoCloseTab {
+    list-style-image: url(chrome://global/skin/icons/undo.svg);
+}
+
+#allTabsMenu-containerTabsButton {
+    list-style-image: url(../icons/container-openin-16.svg);
+}
+
+#allTabsMenu-hiddenTabsButton {
+    list-style-image: url(../icons/password-hide.svg);
+}
+
+#allTabsMenu-containerTabsView .subviewbutton:last-child {
+    list-style-image: url(chrome://global/skin/icons/settings.svg);
+}
 
 
 /** 右键菜单图标 Context Menu - Icons ============================================================================= */
@@ -480,7 +782,7 @@ menupopup menu:not([type="checkbox"]) {
 
 /* Padding Windows */
 :root {
-    --context-menu-background-padding-default: 10px;
+    --context-menu-background-padding-default: 6px;
     --context-menu-background-padding: var(--context-menu-background-padding-default);
 }
 
@@ -499,7 +801,7 @@ menupopup menu:not([type="checkbox"]) {
     --context-menu-text-padding: calc(var(--menu-padding) + var(--context-menu-background-padding-default) + 16px);
 }
 
-:not(menu, #ContentSelectDropdown, #context-navigation) > menupopup > menuitem:not(.menuitem-iconic, [type="checkbox"], .in-menulist),
+:not(menu, #ContentSelectDropdown, #context-navigation) > menupopup > menuitem:not(.menuitem-iconic, .in-menulist),
 :not(menu, #ContentSelectDropdown, #context-navigation) > menupopup > menu:not(.menu-iconic, [type="checkbox"], .in-menulist),
 #blockedPopupDontShowMessage {
     padding-inline-start: calc(var(--context-menu-background-padding) + var(--context-menu-text-padding)) !important;
@@ -543,9 +845,489 @@ menupopup menu:not([type="checkbox"]) {
     }
 }
 
+
+/*= 标签页右键菜单 tabContextMenu =========================================================*/
+
+
+#context_updateNote,
+#context_addNote {
+    --menuitem-image: url(../icons/notepad.svg);
+}
+
+#tabGroupEditor_addNewTabInGroup {
+    list-style-image: url("../icons/newtab.svg");
+}
+
+#tabGroupEditor_moveGroupToNewWindow {
+    list-style-image: url("../icons/open-in-new.svg");
+}
+
+#tabGroupEditor_copyAllLinks {
+    list-style-image: url("../icons/link.svg");
+}
+
+
+#tabGroupEditor_saveAndCloseGroup {
+    list-style-image: url("../icons/align-distribute-top.svg");
+}
+
+#tabGroupEditor_ungroupTabs {
+    list-style-image: url("../icons/tab-group-remove.svg");
+}
+
+#tabGroupEditor_deleteGroup {
+    list-style-image: url("../icons/close.svg");
+}
+
+#saved-tab-group-context-menu_openInThisWindow,
+#open-tab-group-context-menu_moveToThisWindow {
+    --menuitem-image: url("../icons/restore-session.svg");
+}
+
+#saved-tab-group-context-menu_openInNewWindow,
+#open-tab-group-context-menu_moveToNewWindow {
+    --menuitem-image: url("../icons/open-in-new.svg");
+}
+
+#saved-tab-group-context-menu_delete,
+#open-tab-group-context-menu_delete {
+    --menuitem-image: url("../icons/close.svg");
+}
+
+
+[command="splitViewCmd_separateTabs"] {
+    --menuitem-image: url(../icons/auto-fit-width.svg);
+}
+
+[command="splitViewCmd_reverseTabs"] {
+    --menuitem-image: url(../icons/arrow-swap.svg);
+}
+
+[command="splitViewCmd_closeTabs"] {
+    --menuitem-image: url(../icons/edit-delete.svg);
+}
+
+
+#context_openLinkInExternalBrowser,
+#context_openInExternalBrowser {
+    --menuitem-image: url("../icons/share.svg");
+}
+
+#context_MoveTabToOtherWorkspace {
+    --menuitem-image: url("../icons/redo.svg");
+}
+
+#open_in_private_container,
+#context_toggleToPrivateContainer {
+    --menuitem-image: url("../icons/window-private.svg");
+}
+
+#context-openlinkinsplitview,
+#context_separateSplitView,
+#context_moveTabToSplitView {
+    --menuitem-image: url("../icons/command-frames.svg");
+}
+
+#context_reverseSplitView {
+    --menuitem-image: url("../icons/arrow-swap.svg");
+}
+
+
+#context_askChat {
+    --menuitem-image: url("../icons/chat-sparkle.svg");
+}
+
+#context_unloadTab {
+    --menuitem-image: url(../icons/unload-tab.svg);
+}
+
+#context_moveTabToGroup,
+#context_moveTabToNewGroup,
+#context_moveSplitViewToNewGroup {
+    --menuitem-image: url(../icons/tab-group.svg);
+}
+
+#context_ungroupTab {
+    --menuitem-image: url(../icons/tab-group-remove.svg);
+}
+
+#context_openANewTab {
+    --menuitem-image: url(../icons/newtab.svg);
+}
+
+.share-tab-url-item {
+    --menuitem-image: url(chrome://browser/skin/share.svg);
+}
+
+#context_reloadTab,
+#context_reloadSelectedTabs,
+#context-reload {
+    --menuitem-image: url(chrome://global/skin/icons/reload.svg) !important;
+}
+
+#context_toggleMuteTab,
+#context_toggleMuteSelectedTabs {
+    --menuitem-image: url(../icons/muted.svg);
+}
+
+#context_toggleMuteTab[muted],
+#context_toggleMuteSelectedTabs[muted] {
+    --menuitem-image: url(../icons/unmuted.svg);
+}
+
+#context_pinTab,
+#context_pinSelectedTabs {
+    --menuitem-image: url(../icons/pin-tab.svg);
+}
+
+#context_unpinTab,
+#context_unpinSelectedTabs {
+    --menuitem-image: url(../icons/unpin-tab.svg);
+}
+
+#context_duplicateTab,
+#context_duplicateTabs {
+    --menuitem-image: url(../icons/tab-copy.svg);
+}
+
+#context_bookmarkTab,
+#context_bookmarkSelectedTabs {
+    --menuitem-image: url(chrome://browser/skin/bookmark-hollow.svg);
+}
+
+#context_moveTabOptions {
+    --menuitem-image: url(../icons/arrow-swap.svg);
+}
+
+#context_sendTabToDevice {
+    --menuitem-image: url(../icons/send-to-device.svg);
+}
+
+#context_shareTabURL { /* At windows */
+    --menuitem-image: url(../icons/share.svg);
+}
+
+#context_reopenInContainer {
+    --menuitem-image: url(../icons/user.svg);
+}
+
+#context_selectAllTabs {
+    --menuitem-image: url(../icons/tab-multiple.svg);
+}
+
+#context_closeTab {
+    --menuitem-image: url(chrome://global/skin/icons/close.svg);
+}
+
+#context_closeTabOptions {
+    --menuitem-image: url(../icons/arrow-right.svg);
+}
+
+#context_undoCloseTab {
+    --menuitem-image: url(../icons/undo.svg);
+}
+
+#context_closeDuplicateTabs {
+    --menuitem-image: url(../icons/close.svg);
+}
+
+
+/* 下载面板右键图标 */
+
+[data-l10n-id="downloads-cmd-pause"] {
+    --menuitem-image: url("../icons/arrow-right.svg");
+}
+
+[data-l10n-id="downloads-cmd-resume"] {
+    --menuitem-image: url("../icons/goto.svg");
+}
+
+[id="_4853d046-c5a3-436b-bc36-220fd935ee1d_-menuitem-_BA:ClearList"] {
+    --menuitem-image: url("../icons/clean.svg");
+}
+
+#downloadsContextMenu .downloadUseSystemDefaultMenuItem {
+    --menuitem-image: url("../icons/eye-show.svg");
+}
+
+#downloadsContextMenu .downloadUnblockMenuItem {
+    --menuitem-image: url("../icons/arrow-bottom.svg");
+}
+
+
+[command="downloadsCmd_alwaysOpenInSystemViewer"],
+#downloadsContextMenu .downloadAlwaysOpenSimilarFilesMenuItem {
+    background: url("../icons/checkmark.svg") no-repeat center center;
+    background-size: 16px !important;
+    background-position-x: 11px !important;
+}
+
+@media (prefers-color-scheme: dark) {
+    [command="downloadsCmd_alwaysOpenInSystemViewer"],
+    #downloadsContextMenu .downloadAlwaysOpenSimilarFilesMenuItem {
+        background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2'><polyline points='20 6 9 17 4 12'/></svg>") no-repeat center center;
+    }
+}
+
+
+#downloadsContextMenu .downloadShowMenuItem {
+    --menuitem-image: url("../icons/folder.svg");
+}
+
+#downloadsContextMenu .downloadOpenReferrerMenuItem {
+    --menuitem-image: url("../icons/open-in-new.svg");
+}
+
+#downloadsContextMenu .downloadCopyLocationMenuItem {
+    --menuitem-image: url("../icons/link.svg");
+}
+
+#downloadsContextMenu .downloadDeleteFileMenuItem {
+    --menuitem-image: url("../icons/edit-delete.svg");
+}
+
+#downloadsContextMenu .downloadRemoveFromHistoryMenuItem {
+    --menuitem-image: url("../icons/close.svg");
+}
+
+[command="downloadsCmd_clearDownloads"],
+[command="downloadsCmd_clearList"] {
+    --menuitem-image: url("../icons/clean.svg");
+}
+
+
+/* Zen 浏览器图标 */
+
+#context_zen-add-domain-to-routing {
+    --menuitem-image: url("../icons/text-direction-horizontal-ltr.svg");
+}
+
+
+#zen-context-menu-new-folder-toolbar,
+#zen-context-menu-new-folder {
+    --menuitem-image: url("../icons/folder.svg");
+}
+
+#zenToolbarThemePicker {
+    --menuitem-image: url("../icons/brush.svg");
+}
+
+#zen-toolbar-context-set-profile {
+    --menuitem-image: url("../icons/window-private.svg");
+}
+
+#zen-context-menu-compact-mode {
+    --menuitem-image: url("../icons/sqaure.svg");
+}
+
+#zen-toolbar-context-tabs-right {
+    background-image: url("../icons/arrow-swap.svg");
+    background-repeat: no-repeat !important;
+    background-size: 16px !important;
+}
+
+#context_zen-add-essential {
+    --menuitem-image: url("../icons/bookmarks-toolbar-alt.svg");
+}
+
+#context_zen-remove-essential {
+    --menuitem-image: url("../icons/bookmarks-toolbar-alt2.svg");
+}
+
+#context-zen-change-workspace-tab {
+    --menuitem-image: url("../icons/align-space-evenly-vertical.svg");
+}
+
+#context_zen-replace-pinned-url-with-current {
+    --menuitem-image: url("../icons/edit-update.svg");
+}
+
+#context_zen-reset-pinned-tab {
+    --menuitem-image: url("../icons/arrow-repeat-all.svg");
+}
+
+#context-zenOpenLinkInGlance {
+    --menuitem-image: url("../icons/eye-show.svg");
+}
+
+#context_zenSplitTabs,
+#context-zenSplitLink {
+    --menuitem-image: url("../icons/command-frames.svg");
+}
+
+
+/*= 右键菜单图标 contentAreaContextMenu =================================================*/
+
+#context-use-mini-window {
+    --menuitem-image: url(../icons/multi-window.svg);
+}
+
+#PlacesToolbarItems .openintabs-menuitem {
+    --menuitem-image: url(../icons/open-in-new.svg);
+}
+
+
+#context-open-in-safari,
+#context-open-page-in-safari {
+    --menuitem-image: url(../icons/safari.svg);
+}
+
+#context-open-in-edge,
+#context-open-page-in-edge {
+    --menuitem-image: url(../icons/edge2.svg);
+}
+
+#context-previewlink {
+    --menuitem-image: url(../icons/eye-show.svg);
+}
+
+#context-pdfjs-highlight-selection {
+    --menuitem-image: url(../icons/copy_text.svg);
+}
+
+#context-pdfjs-comment-selection {
+    --menuitem-image: url(../icons/edit2.svg);
+}
+
+
+#context-translate-selection {
+    --menuitem-image: url(../icons/translate.svg);
+}
+
+#context-openlinksmartwindow,
+#context-ask-chat {
+    --menuitem-image: url("../icons/chat-sparkle.svg");
+}
+
+#context-imagetext {
+    --menuitem-image: url(../icons/copy_text.svg);
+}
+
+#context-viewsource-goToLine {
+    --menuitem-image: url(../icons/arrow-right.svg);
+}
+
+#context-viewsource-wrapLongLines { /* checkbox */
+    /* --menuitem-image: url(../icons/arrow-sort-down-lines.svg); */
+}
+
+#context-viewsource-highlightSyntax { /* checkbox */
+    /* --menuitem-image: url(../icons/code.svg); */
+}
+
+#spell-no-suggestions {
+    --menuitem-image: url(../icons/text-proofing-tools.svg);
+}
+
+#spell-add-to-dictionary {
+    --menuitem-image: url(../icons/book-add.svg);
+}
+
+#spell-undo-add-to-dictionary {
+    --menuitem-image: url(chrome://global/skin/icons/undo.svg);
+}
+
+#context-openlinkincurrent {
+    --menuitem-image: url(../icons/link-square.svg);
+}
+
+menuitem[command="Browser:NewUserContextTab"][data-usercontextid="0"],
+#context-openlinkincontainertab {
+    --menuitem-image: url(../icons/newtab.svg);
+}
+
+#context-openlinkintab {
+    --menuitem-image: url(../icons/newtab.svg);
+}
+
+#context-openlinkinusercontext-menu {
+    --menuitem-image: url(../icons/container-openin-16.svg);
+}
+
+#context-openlink {
+    --menuitem-image: url(chrome://browser/skin/window.svg);
+}
+
 #context-openlinkprivate {
-     --menuitem-image: url(chrome://browser/skin/privateBrowsing.svg);
- }
+    --menuitem-image: url(../icons/privateBrowsing.svg);
+}
+
+#context-bookmarklink {
+    --menuitem-image: url(../icons/bookmark-add.svg);
+}
+
+#context-savelink {
+    --menuitem-image: url(../icons/save.svg);
+}
+
+#context-savelinktopocket {
+    --menuitem-image: url(chrome://browser/skin/pocket-outline.svg);
+}
+
+#context-copyemail {
+    --menuitem-image: url(chrome://browser/skin/mail.svg);
+}
+
+#context-copylink,
+#context-stripOnShareLink {
+    --menuitem-image: url(../icons/link.svg);
+}
+
+#context-sendlinktodevice {
+    --menuitem-image: url(../icons/send-to-device.svg);
+}
+
+#context-media-play {
+    --menuitem-image: url(chrome://global/skin/media/play-fill.svg);
+}
+
+#context-media-pause {
+    --menuitem-image: url(chrome://global/skin/media/pause-fill.svg);
+}
+
+#context-media-mute {
+    --menuitem-image: url(chrome://global/skin/media/audio-muted.svg);
+}
+
+#context-media-unmute {
+    --menuitem-image: url(chrome://global/skin/media/audio.svg);
+}
+
+#context-media-playbackrate {
+    --menuitem-image: url(../icons/time-picker.svg);
+}
+
+#context-media-loop { /* checkbox */
+    /* --menuitem-image: url(../icons/arrow-repeat-all.svg); */
+}
+
+#context-leave-dom-fullscreen {
+    --menuitem-image: url(chrome://global/skin/media/fullscreenExitButton.svg);
+}
+
+#context-video-fullscreen {
+    --menuitem-image: url(chrome://global/skin/media/fullscreenEnterButton.svg);
+}
+
+#context-media-hidecontrols {
+    --menuitem-image: url(../icons/eye-hide.svg);
+}
+
+#context-media-showcontrols {
+    --menuitem-image: url(../icons/eye-show.svg);
+}
+
+#context-viewvideo {
+    --menuitem-image: url(../icons/video.svg);
+}
+
+#use-relay-mask {
+    --menuitem-image: url("../icons/relay-logo.svg");
+}
+
+menuitem[command="Browser:OpenAboutContainers"] {
+    --menuitem-image: url("../icons/setting2.svg");
+}
 
 
 /* 画中画图标调整 */
@@ -559,9 +1341,285 @@ menupopup menu:not([type="checkbox"]) {
     display: none;
 }
 
+#context-reloadimage {
+    --menuitem-image: url(../icons/image-arrow-counterclockwise.svg);
+}
+
+#context-viewimage {
+    --menuitem-image: url(../icons/image-add.svg);
+}
+
+#context-saveimage {
+    --menuitem-image: url(../icons/image.svg);
+}
+
+#context-video-saveimage {
+    --menuitem-image: url(../icons/video-snapshot.svg);
+}
+
+#context-savevideo {
+    --menuitem-image: url(../icons/save.svg);
+}
+
+#context-saveaudio {
+    --menuitem-image: url(chrome://global/skin/media/audio.svg);
+}
+
+#context-copyimage-contents {
+    --menuitem-image: url(../icons/image-copy.svg);
+}
+
+#context-copyimage,
+#context-copyvideourl,
+#context-copyaudiourl {
+    --menuitem-image: url(../icons/link.svg);
+}
+
+#context-sendimage,
+#context-sendvideo,
+#context-sendaudio {
+    --menuitem-image: url(../icons/mail.svg);
+}
+
+#context-viewimageinfo {
+    --menuitem-image: url(chrome://global/skin/icons/info.svg);
+}
+
+#context-viewimagedesc {
+    --menuitem-image: url(../icons/image-alt-text.svg);
+}
+
+#context-setDesktopBackground {
+    --menuitem-image: url(../icons/resize-image.svg);
+}
+
+#context-ctp-play {
+    --menuitem-image: url(chrome://global/skin/icons/plugin.svg);
+}
+
+#context-ctp-hide {
+    --menuitem-image: url(chrome://global/skin/icons/plugin-blocked.svg);
+}
+
+#context-savepage {
+    --menuitem-image: url(../icons/save.svg);
+}
+
+#context-pocket {
+    --menuitem-image: url(chrome://browser/skin/pocket-outline.svg);
+}
+
+#context-sendpagetodevice {
+    --menuitem-image: url(../icons/send-to-device.svg);
+}
+
+#fill-login {
+    --menuitem-image: url(../icons/password.svg);
+}
+
+#fill-login-generated-password {
+    --menuitem-image: url(chrome://browser/skin/login.svg);
+}
+
+#manage-saved-logins {
+    --menuitem-image: url(../icons/key-multiple.svg);
+}
+
+#context-undo {
+    --menuitem-image: url(../icons/undo.svg);
+}
+
+#context-cut {
+    --menuitem-image: url(../icons/edit-cut.svg);
+}
+
+#context-copy {
+    --menuitem-image: url(../icons/edit-copy.svg);
+}
+
+#context-paste, #context-paste-no-formatting {
+    --menuitem-image: url(../icons/edit-paste.svg);
+}
+
+#context-delete {
+    --menuitem-image: url(chrome://global/skin/icons/delete.svg);
+}
+
+#context-selectall {
+    --menuitem-image: url(../icons/select-all-on.svg);
+}
+
+#context-print-selection {
+    --menuitem-image: url(chrome://global/skin/icons/print.svg);
+}
+
+#context-take-screenshot {
+    --menuitem-image: url(chrome://browser/skin/screenshot.svg);
+}
+
+#context-keywordfield {
+    --menuitem-image: url(chrome://browser/skin/bookmark.svg);
+}
+
+#BMB_searchBookmarks,
+#context-add-engine,
+#context-searchselect,
+#context-searchselect-private {
+    --menuitem-image: url(chrome://global/skin/icons/search-glass.svg);
+}
+
+#frame {
+    --menuitem-image: url(../icons/command-frames.svg);
+}
+
+#spell-check-enabled { /* checkbox */
+}
+
+#spell-add-dictionaries-main {
+    --menuitem-image: url(../icons/book-add.svg);
+}
+
+#spell-dictionaries {
+    --menuitem-image: url(../icons/book.svg);
+}
+
+#context-bidi-text-direction-toggle {
+    --menuitem-image: url(../icons/text-direction-horizontal-ltr.svg);
+}
+
+#context-bidi-page-direction-toggle {
+    --menuitem-image: url(../icons/document-landscape-split-hint.svg);
+}
+
+#context-viewpartialsource-selection,
+#context-viewsource {
+    --menuitem-image: url(../icons/search-file.svg);
+}
+
+#context-inspect-a11y {
+    --menuitem-image: url(chrome://devtools/skin/images/tool-accessibility.svg);
+}
+
+#context-inspect {
+    --menuitem-image: url(../icons/command-pick.svg);
+}
+
+#context-media-eme-learnmore { /* iconic */
+}
+
+#context-back {
+    --menuitem-image: url(chrome://browser/skin/back.svg);
+}
+
+#context-forward {
+    --menuitem-image: url(chrome://browser/skin/forward.svg);
+}
+
+#context-reload {
+    --menuitem-image: url(chrome://browser/skin/reload.svg);
+}
+
+#context-stop {
+    --menuitem-image: url(chrome://global/skin/icons/close.svg);
+}
+
+#context-bookmarkpage {
+    --menuitem-image: url(chrome://browser/skin/bookmark-hollow.svg);
+}
+
+
+/*= 复制粘贴图标 contentAreaContextMenu ================================================= */
+
+#context-undo {
+    background-image: url("chrome://global/skin/icons/undo.svg");
+    background-repeat: no-repeat !important;
+}
+
+#context-cut {
+    background-image: url("../icons/undo.svg");
+    background-repeat: no-repeat !important;
+}
+
+#context-copy {
+    background-image: url("../icons/edit-copy.svg");
+    background-repeat: no-repeat !important;
+}
+
+#context-paste {
+    background-image: url("chrome://browser/skin/edit-paste.svg");
+    background-repeat: no-repeat !important;
+}
+
+#context-delete {
+    background-image: url("chrome://global/skin/icons/delete.svg");
+    background-repeat: no-repeat !important;
+}
+
 #menu_undo, #menu_cut, #menu_copy, #menu_paste, #menu_delete {
     background-image: none !important;
 }
+
+#spell-check-enabled .menu-iconic-icon {
+    background-image: url("../icons/keyboard.svg");
+    background-repeat: no-repeat !important;
+    background-size: 16px;
+    background-position: center;
+}
+
+
+/*= PDF 阅读器复制粘贴图标 ================================================= */
+
+#context-pdfjs-undo {
+    --menuitem-image: url("chrome://global/skin/icons/undo.svg");
+}
+
+#context-pdfjs-redo {
+    --menuitem-image: url("../icons/refresh2.svg");
+}
+
+#context-pdfjs-cut {
+    --menuitem-image: url("chrome://browser/skin/edit-cut.svg");
+}
+
+#context-pdfjs-copy {
+    --menuitem-image: url("../icons/edit-copy.svg");
+}
+
+#context-pdfjs-paste {
+    --menuitem-image: url("chrome://browser/skin/edit-paste.svg");
+}
+
+#context-pdfjs-delete {
+    --menuitem-image: url("chrome://global/skin/icons/delete.svg");
+}
+
+#context-pdfjs-selectall {
+    --menuitem-image: url("../icons//command-pick.svg");
+}
+
+
+/* 侧边栏面板 Sidebar Menu - Icons ==================================================*/
+
+#sidebar-switcher-bookmarks:is(menuitem) {
+    --menuitem-image: url("chrome://browser/skin/bookmark-hollow.svg");
+}
+
+#sidebar-switcher-history:is(menuitem) {
+    --menuitem-image: url("chrome://browser/skin/history.svg");
+}
+
+#sidebar-switcher-tabs:is(menuitem) {
+    --menuitem-image: url("chrome://browser/skin/synced-tabs.svg");
+}
+
+#sidebar-reverse-position:is(menuitem) {
+    --menuitem-image: url("../icons/arrow-swap.svg") !important;
+}
+
+#sidebarMenu-popup > *:is(menuitem)[data-l10n-id="sidebar-menu-close"] {
+    --menuitem-image: url("chrome://global/skin/icons/close.svg");
+}
+
 
 /*右键菜单黑夜模式反转 ============================================================*/
 
@@ -570,7 +1628,7 @@ menupopup menu:not([type="checkbox"]) {
     #glitterdrag_ililu-BAP .toolbarbutton-badge-stack .toolbarbutton-icon,
     #_4d7a31cf-6ff2-4302-af10-6278f5c65462_-menuitem-_add-to-sidebar-note .menu-iconic-left,
     #_72d92df5-2aa0-4b06-b807-aa21767545cd_-menuitem-_save-in-root .menu-iconic-left,
-    #_4853d046-c5a3-436b-bc36-220fd935ee1d_-menuitem-_RootMenu [src*=".svg"] {
+    #_4853d046-c5a3-436b-bc36-220fd935ee1d_-menuitem-_RootMenu [srcset*=".svg"] {
         filter: invert(1);
     !important;
     }
@@ -584,9 +1642,8 @@ menupopup menu:not([type="checkbox"]) {
 
 
 /*右键菜单最大宽度*/
-#contentAreaContextMenu,
-#contentAreaContextMenu menupopup {
-    max-width: 280px !important;
+#contentAreaContextMenu {
+    max-width: 260px !important;
 }
 
 
@@ -614,9 +1671,6 @@ menupopup menu:not([type="checkbox"]) {
 }
 
 /*拓展管理器图标大小*/
-#unified-extensions-manage-extensions {
-    list-style-image: url("chrome://mozapps/skin/extensions/extension.svg");
-}
 
 #unified-extensions-panel .unified-extensions-item .toolbarbutton-icon,
 #unified-extensions-panel .unified-extensions-list .unified-extensions-item-icon {
@@ -625,8 +1679,13 @@ menupopup menu:not([type="checkbox"]) {
 }
 
 #unified-extensions-panel .unified-extensions-item-menu-button {
-    height: 28px !important;
+    height: 32px !important;
 }
+
+#unified-extensions-panel .unified-extensions-item-name {
+    white-space: nowrap !important;
+}
+
 
 #unified-extensions-view {
     /*min-height: 500px;*/
@@ -649,11 +1708,26 @@ menupopup menu:not([type="checkbox"]) {
     display: none !important;
 }
 
-/* 修复 menu 选中 */
-menupopup > menuitem:is([checked="true"], [selected="true"]) .menu-iconic-icon {
-    list-style-image: url("../icons/menu-check.svg") !important;
 
-    @media (-moz-platform: linux) {
-        list-style-image: none !important;
-    }
+/* NDM 图标调整 */
+/* #_64d3e6d6-8a71-4443-b60b-a9b12ff1ec14_-menuitem-_NDM_CtxMenu .menu-iconic-text {
+	visibility:hidden;
+   position: relative;
 }
+#_64d3e6d6-8a71-4443-b60b-a9b12ff1ec14_-menuitem-_NDM_CtxMenu :after {
+	content: "Download by NDM";
+  visibility:visible;
+  position: absolute;
+}
+
+#_64d3e6d6-8a71-4443-b60b-a9b12ff1ec14_-menuitem-_NDM_CtxMenu{
+  max-width: 50px !important;
+}
+*/
+
+/*.menu-icon {*/
+/*    menuitem:not(.menuitem-iconic, [image]) > &, menu:not(.menu-iconic) > & {*/
+/*        display: flex !important;*/
+/*    }*/
+/*}*/
+
