@@ -1,4 +1,4 @@
-﻿// ==UserScript==
+// ==UserScript==
 // @name           QuickOpen.uc.js
 // @description    QuickOpen 快速打开指定选项
 // @author         Runningcheese
@@ -212,7 +212,7 @@
             if (location != AppConstants.BROWSER_CHROME_URL) return;
 
             PlacesUIUtils.openNodeWithEvent = function PUIU_openNodeWithEvent(aNode, aEvent) {
-                let window = aEvent.target.ownerGlobal;
+                let window = aEvent.target.relevantGlobal || aEvent.target.ownerGlobal;
                 let browserWindow = (window && window.document.documentElement.getAttribute('windowtype') == 'navigator:browser')
                     ? window : BrowserWindowTracker.getTopWindow();
                 let where = window.BrowserUtils.whereToOpenLink(aEvent, false, true);
@@ -227,9 +227,9 @@
                 this._openNodeIn(aNode, where, window);
             };
 
-            let onPopupshowing = function () {
+            let onPopupshowing = function (event) {
                 let historyMenu = document.getElementById('history-menu');
-                if (!historyMenu._placesView) {
+                if (historyMenu && !historyMenu._placesView) {
                     new HistoryMenu(event);
                     historyMenu._placesView._onCommand = function HM__onCommand(aEvent) {
                         let placesNode = aEvent.target._placesNode;
@@ -242,7 +242,8 @@
 
             let historyPopup = document.getElementById('goPopup');
             if (historyPopup) {
-                historyPopup.setAttribute('onpopupshowing', '(' + onPopupshowing.toString() + ')()');
+                historyPopup.addEventListener('popupshowing', onPopupshowing);
+                cleanupFunctions.add(() => historyPopup.removeEventListener('popupshowing', onPopupshowing));
             }
         }
     }
@@ -348,20 +349,15 @@
     }
 
     function setupViewImageInNewTab() {
-        setTimeout(function() {
-            const viewImage = document.getElementById('context-viewimage');
-            if (!viewImage) return;
+        const viewImage = document.getElementById('context-viewimage');
+        if (!viewImage) return;
 
-            viewImage.removeEventListener('command', viewImageCommandHandler);
+        viewImage.removeEventListener('command', viewImageCommandHandler, true);
 
-            if (getPref('userChromeJS.viewImageInNewTab')) {
-                viewImage.removeAttribute('oncommand');
-                viewImage.addEventListener('command', viewImageCommandHandler);
-                cleanupFunctions.add(() => viewImage.removeEventListener('command', viewImageCommandHandler));
-            } else {
-                viewImage.setAttribute('oncommand', 'gContextMenu.viewMedia(event);');
-            }
-        }, 1000);
+        if (getPref('userChromeJS.viewImageInNewTab')) {
+            viewImage.addEventListener('command', viewImageCommandHandler, true);
+            cleanupFunctions.add(() => viewImage.removeEventListener('command', viewImageCommandHandler, true));
+        }
     }
 
     const PREF_HANDLERS = {
@@ -785,7 +781,7 @@
 
     function positionPanel(anchor) {
         if (!panelEl) return;
-        const win = anchor.ownerGlobal;
+        const win = anchor.relevantGlobal || anchor.ownerGlobal || window;
         const rect = anchor.getBoundingClientRect();
         const panelRect = panelEl.getBoundingClientRect();
 
@@ -807,7 +803,7 @@
 
     function showPanel(anchor) {
         const doc = anchor.ownerDocument;
-        const win = anchor.ownerGlobal;
+        const win = anchor.relevantGlobal || anchor.ownerGlobal || window;
         panelEl = ensurePanel(doc);
         panelEl.style.display = 'block';
         panelEl.style.visibility = 'hidden';

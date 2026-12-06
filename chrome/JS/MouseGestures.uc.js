@@ -2,196 +2,289 @@
 // @name                 Mousegestures.uc.js
 // @namespace            Mousegestures@gmail.com
 // @description          自定义鼠标手势
-// @author               紫云飞&黒仪大螃蟹
-// @homepageURL          http://www.cnblogs.com/ziyunfei/archive/2011/12/15/2289504.html
+// @author               紫云飞&黒仪大螃蟹 / xiecang
+// @homepageURL          https://github.com/xiecang/firefox-config
 // @include              chrome://browser/content/browser.xhtml
-// @include              chrome://browser/content/browser.xul
+// @compatibility        Firefox 152
+// @version              2026.12.06
 // @charset              UTF-8
+// @note                 2026-12-06 修复重复关闭右侧标签、改用 wheel 事件与 SidebarController、修正 unload 清理与配置文件路径、移除废弃 -moz-box CSS
 // ==/UserScript==
 
-function __main() {
-	'use strict';
-	let ucjsMouseGestures = {
-		lastX: 0,
-		lastY: 0,
-		directionChain: '',
-		isMouseDownL: false,
-		isMouseDownR: false,
-		hideFireContext: false,
-		shouldFireContext: false,
-		GESTURES: {
-			'L': {name: '后退', cmd: () => gBrowser.webNavigation.canGoBack && gBrowser.webNavigation.goBack()},
-			'R': {name: '前进', cmd: () => gBrowser.webNavigation.canGoForward && gBrowser.webNavigation.goForward()},
+(function () {
+    "use strict";
 
+    function getSidebarController() {
+        return window.SidebarController || window.SidebarUI || null;
+    }
 
-			'U': {name: '向上滚动', cmd: () => goDoCommand('cmd_scrollPageUp')},
-			'D': {name: '向下滚动', cmd: () => goDoCommand('cmd_scrollPageDown')},
+    function createMouseGestures() {
+        const EVENT_TYPES = ["mousedown", "mousemove", "mouseup", "contextmenu", "wheel"];
 
+        const ucjsMouseGestures = {
+            lastX: 0,
+            lastY: 0,
+            directionChain: "",
+            isMouseDownL: false,
+            isMouseDownR: false,
+            hideFireContext: false,
+            shouldFireContext: false,
+            xdTrailArea: null,
+            xdTrailAreaContext: null,
+            _statusTimer: null,
+            _onUnload: null,
 
-			'UD': {name: '刷新', cmd: function() {document.getElementById("Browser:Reload").doCommand();}},
-			'DU': {name: '强制刷新', cmd: function() {document.getElementById("Browser:ReloadSkipCache").doCommand();}},
+            GESTURES: {
+                "L": { name: "后退", cmd: () => gBrowser.webNavigation.canGoBack && gBrowser.webNavigation.goBack() },
+                "R": { name: "前进", cmd: () => gBrowser.webNavigation.canGoForward && gBrowser.webNavigation.goForward() },
 
+                "U": { name: "向上滚动", cmd: () => goDoCommand("cmd_scrollPageUp") },
+                "D": { name: "向下滚动", cmd: () => goDoCommand("cmd_scrollPageDown") },
 
-			'RL': {name: '打开新标签', cmd:  function() { BrowserOpenTab();  }},
-			'LR': {name: '恢复关闭标签', cmd:  function() { try {	document.getElementById('History:UndoCloseTab').doCommand();} catch (ex) {if ('undoRemoveTab' in gBrowser) gBrowser.undoRemoveTab();	else throw "Session Restore feature is disabled."}	} },
+                "UD": { name: "刷新", cmd: () => document.getElementById("Browser:Reload")?.doCommand() },
+                "DU": { name: "强制刷新", cmd: () => document.getElementById("Browser:ReloadSkipCache")?.doCommand() },
 
+                "RL": { name: "打开新标签", cmd: () => BrowserOpenTab() },
+                "LR": {
+                    name: "恢复关闭标签",
+                    cmd: () => {
+                        try {
+                            document.getElementById("History:UndoCloseTab").doCommand();
+                        } catch (ex) {
+                            if ("undoRemoveTab" in gBrowser) gBrowser.undoRemoveTab();
+                            else throw new Error("Session Restore feature is disabled.");
+                        }
+                    }
+                },
 
-			'UL': {name: '激活左边的标签页', cmd:  function(event) {gBrowser.tabContainer.advanceSelectedTab(-1, true);}},
-			'UR': {name: '激活右边的标签页', cmd: function(event) {gBrowser.tabContainer.advanceSelectedTab(1, true);}},
+                "UL": { name: "激活左边的标签页", cmd: () => gBrowser.tabContainer.advanceSelectedTab(-1, true) },
+                "UR": { name: "激活右边的标签页", cmd: () => gBrowser.tabContainer.advanceSelectedTab(1, true) },
 
+                "W+": { name: "激活右边的标签页", cmd: () => gBrowser.tabContainer.advanceSelectedTab(1, true) },
+                "W-": { name: "激活左边的标签页", cmd: () => gBrowser.tabContainer.advanceSelectedTab(-1, true) },
 
-			'W+': {name: '激活右边的标签页', cmd: function(event) { gBrowser.tabContainer.advanceSelectedTab(+1, true); }},
-			'W-': {name: '激活左边的标签页', cmd: function(event) { gBrowser.tabContainer.advanceSelectedTab(-1, true); }},
+                "DL": { name: "添加书签", cmd: () => document.getElementById("Browser:AddBookmarkAs")?.doCommand() },
+                "DR": {
+                    name: "关闭标签页",
+                    cmd: () => {
+                        if (gBrowser.selectedTab.getAttribute("pinned") !== "true") {
+                            gBrowser.removeCurrentTab();
+                        }
+                    }
+                },
 
+                "RU": { name: "转到页首", cmd: () => goDoCommand("cmd_scrollTop") },
+                "RD": { name: "转到页尾", cmd: () => goDoCommand("cmd_scrollBottom") },
 
-			'DL': {name: '添加书签', cmd:  function() {document.getElementById("Browser:AddBookmarkAs").doCommand();	} },
-			'DR': {name: '关闭标签页', cmd: function(event) {if (gBrowser.selectedTab.getAttribute("pinned") !== "true") { gBrowser.removeCurrentTab();}}},
+                "LU": { name: "查看页面信息", cmd: () => BrowserPageInfo() },
+                "LD": { name: "侧边栏打开历史记录", cmd: () => getSidebarController()?.toggle("viewHistorySidebar") },
 
+                "LDR": {
+                    name: "切换书签工具栏",
+                    cmd: () => {
+                        const bar = document.getElementById("PersonalToolbar");
+                        if (bar) setToolbarVisibility(bar, bar.collapsed);
+                    }
+                },
 
-			'RU': {name: '转到页首', cmd: () => goDoCommand('cmd_scrollTop')},
-			'RD': {name: '转到页尾', cmd: () => goDoCommand('cmd_scrollBottom')},
+                "RLRL": { name: "重启浏览器", cmd: () => Services.startup.quit(Services.startup.eRestart | Services.startup.eAttemptQuit) },
+                "LRLR": { name: "重启浏览器", cmd: () => Services.startup.quit(Services.startup.eRestart | Services.startup.eAttemptQuit) },
 
+                "RULD": { name: "添加到稍后阅读", cmd: () => document.getElementById("pageAction-urlbar-_cd7e22de-2e34-40f0-aeff-cec824cbccac_")?.click() },
+                "RULDR": { name: "添加到稍后阅读", cmd: () => document.getElementById("pageAction-urlbar-_cd7e22de-2e34-40f0-aeff-cec824cbccac_")?.click() },
 
-			//'URD': {name: '打开附加组件',  cmd: function(event) {	BrowserOpenAddonsMgr();	}},
-			//'DRU': {name: '打开选项',  cmd: function(event) {		openPreferences(); }},
+                "LDL": {
+                    name: "关闭左侧标签页",
+                    cmd: () => {
+                        for (let i = gBrowser.selectedTab._tPos - 1; i >= 0; i--) {
+                            if (!gBrowser.tabs[i].pinned) {
+                                gBrowser.removeTab(gBrowser.tabs[i], { animate: true });
+                            }
+                        }
+                    }
+                },
+                "RDR": { name: "关闭右侧标签页", cmd: () => gBrowser.removeTabsToTheEndFrom(gBrowser.selectedTab) },
+                "RDLRDL": { name: "关闭其他标签页", cmd: () => gBrowser.removeAllTabsBut(gBrowser.selectedTab) },
 
+                "LDRUL": {
+                    name: "打开鼠标手势设置文件",
+                    cmd: () => {
+                        const { FileUtils } = ChromeUtils.importESModule("resource://gre/modules/FileUtils.sys.mjs");
+                        FileUtils.getFile("UChrm", ["JS", "MouseGestures.uc.js"]).launch();
+                    }
+                }
+            },
 
-			'LU': {name: '查看页面信息', cmd: function(event) {	BrowserPageInfo(); }},
-			'LD': {name: '侧边栏打开当前页', cmd: function(event) {SidebarUI.toggle("viewHistorySidebar");	}},
+            init() {
+                if (!gBrowser?.tabpanels) return;
+                EVENT_TYPES.forEach((type) => {
+                    gBrowser.tabpanels.addEventListener(type, this, true);
+                });
+                this._onUnload = () => this.destroy();
+                window.addEventListener("unload", this._onUnload, { once: true });
+            },
 
+            destroy() {
+                if (this._statusTimer) {
+                    clearTimeout(this._statusTimer);
+                    this._statusTimer = null;
+                }
+                if (this.xdTrailArea?.parentNode) {
+                    this.xdTrailArea.parentNode.removeChild(this.xdTrailArea);
+                }
+                this.xdTrailArea = null;
+                this.xdTrailAreaContext = null;
+                if (gBrowser?.tabpanels) {
+                    EVENT_TYPES.forEach((type) => {
+                        gBrowser.tabpanels.removeEventListener(type, this, true);
+                    });
+                    gBrowser.tabpanels.removeEventListener("mousemove", this, false);
+                }
+                if (this._onUnload) {
+                    window.removeEventListener("unload", this._onUnload);
+                    this._onUnload = null;
+                }
+            },
 
-			//C字形：
-			'LDR': {name: '打开书签工具栏',  cmd: function(event) {	var bar = document.getElementById("PersonalToolbar"); setToolbarVisibility(bar, bar.collapsed);	}},
+            handleEvent(event) {
+                switch (event.type) {
+                    case "mousedown":
+                        if (event.button === 2) {
+                            (gBrowser.mPanelContainer || gBrowser.tabpanels).addEventListener("mousemove", this, false);
+                            this.isMouseDownR = true;
+                            this.hideFireContext = false;
+                            [this.lastX, this.lastY, this.directionChain] = [event.screenX, event.screenY, ""];
+                        }
+                        if (event.button === 0) {
+                            this.isMouseDownR = false;
+                            this.stopGesture();
+                        }
+                        break;
 
-			'RLRL': {name: '重启浏览器', cmd: function(event) {		Services.startup.quit(Services.startup.eRestart | Services.startup.eAttemptQuit); 	}},
-			'LRLR': {name: '重启浏览器', cmd: function(event) {		Services.startup.quit(Services.startup.eRestart | Services.startup.eAttemptQuit);   }},
+                    case "mousemove":
+                        if (this.isMouseDownR) {
+                            const subX = event.screenX - this.lastX;
+                            const subY = event.screenY - this.lastY;
+                            const distX = Math.abs(subX);
+                            const distY = Math.abs(subY);
+                            if (distX < 10 && distY < 10) return;
 
+                            const direction = distX > distY
+                                ? (subX < 0 ? "L" : "R")
+                                : (subY < 0 ? "U" : "D");
 
+                            if (!this.xdTrailArea) {
+                                this.xdTrailArea = document.createXULElement("hbox");
+                                const canvas = document.createElementNS("http://www.w3.org/1999/xhtml", "canvas");
+                                canvas.setAttribute("width", window.screen.width);
+                                canvas.setAttribute("height", window.screen.height);
+                                this.xdTrailAreaContext = canvas.getContext("2d");
+                                this.xdTrailArea.style.cssText =
+                                    "-moz-user-focus: none !important; user-select: none !important; box-sizing: border-box !important; pointer-events: none !important; margin: 0 !important; padding: 0 !important; width: 100% !important; height: 100% !important; border: none !important; box-shadow: none !important; overflow: hidden !important; background: none !important; opacity: 1 !important; position: fixed !important; z-index: 2147483647 !important; display: block !important;";
+                                this.xdTrailArea.appendChild(canvas);
+                                gBrowser.selectedBrowser.parentNode.insertBefore(
+                                    this.xdTrailArea,
+                                    gBrowser.selectedBrowser.nextSibling
+                                );
+                            }
+                            if (this.xdTrailAreaContext) {
+                                this.hideFireContext = true;
+                                this.xdTrailAreaContext.strokeStyle = "#0065ff";
+                                this.xdTrailAreaContext.lineJoin = "round";
+                                this.xdTrailAreaContext.lineCap = "round";
+                                this.xdTrailAreaContext.lineWidth = 2;
+                                this.xdTrailAreaContext.beginPath();
+                                this.xdTrailAreaContext.moveTo(
+                                    this.lastX - gBrowser.selectedBrowser.screenX,
+                                    this.lastY - gBrowser.selectedBrowser.screenY
+                                );
+                                this.xdTrailAreaContext.lineTo(
+                                    event.screenX - gBrowser.selectedBrowser.screenX,
+                                    event.screenY - gBrowser.selectedBrowser.screenY
+                                );
+                                this.xdTrailAreaContext.closePath();
+                                this.xdTrailAreaContext.stroke();
+                                this.lastX = event.screenX;
+                                this.lastY = event.screenY;
+                            }
+                            if (direction !== this.directionChain.charAt(this.directionChain.length - 1)) {
+                                this.directionChain += direction;
+                                if (typeof StatusPanel !== "undefined") {
+                                    StatusPanel._label = this.GESTURES[this.directionChain]
+                                        ? `手势: ${this.directionChain} ${this.GESTURES[this.directionChain].name}`
+                                        : `未知手势: ${this.directionChain}`;
+                                }
+                            }
+                        }
+                        break;
 
-			'RULD': {name: '添加到稍后阅读',  cmd: function(event) {document.getElementById("pageAction-urlbar-_cd7e22de-2e34-40f0-aeff-cec824cbccac_").click();}},
-			'RULDR': {name: '添加到稍后阅读',  cmd: function(event) {document.getElementById("pageAction-urlbar-_cd7e22de-2e34-40f0-aeff-cec824cbccac_").click();}},
+                    case "mouseup":
+                        if (this.isMouseDownR && event.button === 2) {
+                            (gBrowser.mPanelContainer || gBrowser.tabpanels).removeEventListener("mousemove", this, false);
+                            if (this.directionChain) this.shouldFireContext = false;
+                            this.isMouseDownR = false;
+                            if (this.directionChain) this.stopGesture();
+                        }
+                        break;
 
+                    case "contextmenu":
+                        if (this.isMouseDownR || this.hideFireContext) {
+                            this.shouldFireContext = true;
+                            this.hideFireContext = false;
+                            event.preventDefault();
+                            event.stopPropagation();
+                        }
+                        break;
 
-			'LDL': {name: '关闭左侧标签页', cmd: function(event) {	for (let i = gBrowser.selectedTab._tPos - 1; i >= 0; i--) if (!gBrowser.tabs[i].pinned){ gBrowser.removeTab(gBrowser.tabs[i], {animate: true});}}},
-			'RDR': {name: '关闭右侧标签页', cmd: function(event) {gBrowser.removeTabsToTheEndFrom(gBrowser.selectedTab);	gBrowser.removeTabsToTheEndFrom(gBrowser.selectedTab);gBrowser.removeTabsToTheEndFrom(gBrowser.selectedTab);}},
-			'RDLRDL': {name: '关闭其他标签页', cmd: function(event) {gBrowser.removeAllTabsBut(gBrowser.selectedTab);}},
+                    case "wheel":
+                        if (this.isMouseDownR && event.deltaY !== 0) {
+                            this.shouldFireContext = false;
+                            this.hideFireContext = true;
+                            this.directionChain = "W" + (event.deltaY > 0 ? "+" : "-");
+                            event.preventDefault();
+                            this.stopGesture();
+                        }
+                        break;
+                }
+            },
 
-			'LDRUL': {name: '打开鼠标手势设置文件',  cmd: function(event) {FileUtils.getFile('UChrm',['SubScript', 'MouseGestures.uc.js']).launch();}},
+            stopGesture() {
+                if (this.GESTURES[this.directionChain]) {
+                    this.GESTURES[this.directionChain].cmd();
+                }
+                if (this.xdTrailArea?.parentNode) {
+                    this.xdTrailArea.parentNode.removeChild(this.xdTrailArea);
+                }
+                this.xdTrailArea = null;
+                this.xdTrailAreaContext = null;
+                this.directionChain = "";
+                if (this._statusTimer) clearTimeout(this._statusTimer);
+                this._statusTimer = setTimeout(() => {
+                    if (typeof StatusPanel !== "undefined") StatusPanel._label = "";
+                }, 2000);
+                this.hideFireContext = true;
+            }
+        };
 
-		},
+        return ucjsMouseGestures;
+    }
 
+    function boot() {
+        window.ucjsMouseGestures?.destroy?.();
+        const instance = createMouseGestures();
+        instance.init();
+        window.ucjsMouseGestures = instance;
+    }
 
-		init: function() {
-			let self = this;
-			['mousedown', 'mousemove', 'mouseup', 'contextmenu', 'DOMMouseScroll'].forEach(type => {
-				gBrowser.tabpanels.addEventListener(type, self, true);
-			});
-			gBrowser.tabpanels.addEventListener('unload', () => {
-				['mousedown', 'mousemove', 'mouseup', 'contextmenu', 'DOMMouseScroll'].forEach(type => {
-					gBrowser.tabpanels.removeEventListener(type, self, true);
-				});
-			}, false);
-		},
-		handleEvent: function(event) {
-			switch (event.type) {
-				case 'mousedown':
-					if (event.button == 2) {
-						(gBrowser.mPanelContainer || gBrowser.tabpanels).addEventListener("mousemove", this, false);
-						this.isMouseDownR = true;
-						this.hideFireContext = false;
-						[this.lastX, this.lastY, this.directionChain] = [event.screenX, event.screenY, ''];
-					}
-					if (event.button == 0) {
-						this.isMouseDownR = false;
-						this.stopGesture();
-					}
-					break;
-				case 'mousemove':
-					if (this.isMouseDownR) {
-						let[subX, subY] = [event.screenX - this.lastX, event.screenY - this.lastY];
-						let[distX, distY] = [(subX > 0 ? subX : (-subX)), (subY > 0 ? subY : (-subY))];
-						let direction;
-						if (distX < 10 && distY < 10) return;
-						if (distX > distY) direction = subX < 0 ? 'L' : 'R';
-						else direction = subY < 0 ? 'U' : 'D';
-						if (!this.xdTrailArea) {
-							this.xdTrailArea = document.createXULElement('hbox');
-							let canvas = document.createElementNS('http://www.w3.org/1999/xhtml', 'canvas');
-							canvas.setAttribute('width', window.screen.width);
-							canvas.setAttribute('height', window.screen.height);
-							this.xdTrailAreaContext = canvas.getContext('2d');
-							this.xdTrailArea.style.cssText = '-moz-user-focus: none !important;-moz-user-select: none !important;display: -moz-box !important;box-sizing: border-box !important;pointer-events: none !important;margin: 0 !important;padding: 0 !important;width: 100% !important;height: 100% !important;border: none !important;box-shadow: none !important;overflow: hidden !important;background: none !important;opacity: 1 !important;position: fixed !important;z-index: 2147483647 !important;display: inline !important;';
-							this.xdTrailArea.appendChild(canvas);
-							gBrowser.selectedBrowser.parentNode.insertBefore(this.xdTrailArea, gBrowser.selectedBrowser.nextSibling);
-						}
-						if (this.xdTrailAreaContext) {
-							this.hideFireContext = true;
-							this.xdTrailAreaContext.strokeStyle = '#0065ff';
-							this.xdTrailAreaContext.lineJoin = 'round';
-							this.xdTrailAreaContext.lineCap = 'round';
-							this.xdTrailAreaContext.lineWidth = 2;
-							this.xdTrailAreaContext.beginPath();
-							this.xdTrailAreaContext.moveTo(this.lastX - gBrowser.selectedBrowser.screenX, this.lastY - gBrowser.selectedBrowser.screenY);
-							this.xdTrailAreaContext.lineTo(event.screenX - gBrowser.selectedBrowser.screenX, event.screenY - gBrowser.selectedBrowser.screenY);
-							this.xdTrailAreaContext.closePath();
-							this.xdTrailAreaContext.stroke();
-							this.lastX = event.screenX;
-							this.lastY = event.screenY;
-						}
-						if (direction != this.directionChain.charAt(this.directionChain.length - 1)) {
-							this.directionChain += direction;
-							StatusPanel._label = this.GESTURES[this.directionChain] ? '手势: ' + this.directionChain + ' ' + this.GESTURES[this.directionChain].name : '未知手势:' + this.directionChain;
-						}
-					}
-					break;
-				case 'mouseup':
-					if (this.isMouseDownR && event.button == 2) {
-						if (this.directionChain) this.shouldFireContext = false;
-						this.isMouseDownR = false;
-						this.directionChain && this.stopGesture();
-					}
-					break;
-				case 'contextmenu':
-					if (this.isMouseDownR || this.hideFireContext) {
-						this.shouldFireContext = true;
-						this.hideFireContext = false;
-						event.preventDefault();
-						event.stopPropagation();
-					}
-					break;
-				case 'DOMMouseScroll':
-					if (this.isMouseDownR) {
-						this.shouldFireContext = false;
-						this.hideFireContext = true;
-						this.directionChain = 'W' + (event.detail > 0 ? '+' : '-');
-						this.stopGesture();
-					}
-					break;
-			}
-		},
-		stopGesture: function() {
-			if (this.GESTURES[this.directionChain]) this.GESTURES[this.directionChain].cmd();
-			if (this.xdTrailArea) {
-				this.xdTrailArea.parentNode.removeChild(this.xdTrailArea);
-				this.xdTrailArea = null;
-				this.xdTrailAreaContext = null;
-			}
-			this.directionChain = '';
-			setTimeout(() => StatusPanel._label = '', 2000);
-			this.hideFireContext = true;
-		}
-	};
-	ucjsMouseGestures.init();
-}
-
-if (gBrowserInit.delayedStartupFinished) {
-	__main()
-} else {
-	let delayedListener = (subject, topic) => {
-		if (topic == "browser-delayed-startup-finished" && subject == window) {
-			Services.obs.removeObserver(delayedListener, topic);
-			__main()
-		}
-	};
-	Services.obs.addObserver(delayedListener, "browser-delayed-startup-finished");
-}
+    if (typeof gBrowserInit !== "undefined" && gBrowserInit.delayedStartupFinished) {
+        boot();
+    } else {
+        const delayedListener = (subject, topic) => {
+            if (topic === "browser-delayed-startup-finished" && subject === window) {
+                Services.obs.removeObserver(delayedListener, topic);
+                boot();
+            }
+        };
+        Services.obs.addObserver(delayedListener, "browser-delayed-startup-finished");
+    }
+})();

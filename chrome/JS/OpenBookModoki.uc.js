@@ -7,6 +7,8 @@
 // @include        main
 // @source         https://www.camp-firefox.de/forum/thema/135858-skript-openbookmodoki-funktioniert-nicht-mehr/?postID=1218464#post1218464
 // @author         Alice0775
+// @compatibility  Firefox 135
+// @note           2026-12-06 移除 CSP 禁用的 new Function 与内联事件属性，改用函数包装与 addEventListener
 // @version        2023/01/27 14:30 Fx109 by Sören Hentzschel
 // @version        2020/05/11 10:30 Fx76 by aborix
 // @version        2018/03/15 10:30 Fx59 by aborix
@@ -132,60 +134,49 @@ var openbookResizer = {
         'var currentFolder = this._getFolderIdFromMenuList();',
         ''
     );
-    func = func.replace(
-        /expander.className = "expander-up";*/,
-        'var currentFolder = this._getFolderIdFromMenuList(); \
-        var onselect = this._folderTree.getAttribute("onselect"); \
-        this._folderTree.removeAttribute("onselect"); \
-        $&;'
-    );
-    func = func.replace(
-        'this._folderTree.focus();',
-        '$&; \
-        setTimeout(function(tree){ \
-          var start = new Object(); \
-          var end = new Object(); \
-          var numRanges = tree.view.selection.getRangeCount(); \
-          if (numRanges > 0) { \
-            tree.view.selection.getRangeAt(0,start,end); \
-            var v = start.value; \
-            tree.treeBoxObject.ensureRowIsVisible(v); \
-          } \
-          tree.setAttribute("onselect", onselect); \
-        }, 0, this._folderTree);'
-    );
-    try{
-      gEditItemOverlay.toggleFolderTreeVisibility = new Function(
-          func.match(/\((.*)\)\s*\{/)[1],
-          func.replace(/^function\s*.*\s*\(.*\)\s*\{/, '').replace(/}$/, '')
-      );
-    } catch(ex){}
+    // Ensure selected folder row stays visible without using CSP-blocked new Function/inline handlers
+    const ensureSelectedRowVisible = (tree) => {
+      if (!tree || !tree.view || !tree.view.selection) return;
+      setTimeout(() => {
+        try {
+          const start = {};
+          const end = {};
+          if (tree.view.selection.getRangeCount() > 0) {
+            tree.view.selection.getRangeAt(0, start, end);
+            const row = start.value;
+            if (typeof tree.ensureRowIsVisible === "function") {
+              tree.ensureRowIsVisible(row);
+            } else if (tree.treeBoxObject && typeof tree.treeBoxObject.ensureRowIsVisible === "function") {
+              tree.treeBoxObject.ensureRowIsVisible(row);
+            }
+          }
+        } catch (ex) {}
+      }, 0);
+    };
 
-    // selected tree visible
-    func = gEditItemOverlay.onFolderMenuListCommand.toString();
-    func = func.replace(
-        'this._folderTree.selectItems([container]);',
-        '{var onselect = this._folderTree.getAttribute("onselect"); \
-        this._folderTree.removeAttribute("onselect"); \
-        $&; \
-        setTimeout(function(tree){ \
-          var start = new Object(); \
-          var end = new Object(); \
-          var numRanges = tree.view.selection.getRangeCount(); \
-          if (numRanges > 0) { \
-            tree.view.selection.getRangeAt(0,start,end); \
-            var v = start.value; \
-            tree.treeBoxObject.ensureRowIsVisible(v); \
-          } \
-          tree.setAttribute("onselect", onselect); \
-        }, 0, this._folderTree);}'
-    );
-    try{
-      gEditItemOverlay.onFolderMenuListCommand = new Function(
-          func.match(/\((.*)\)\s*\{/)[1],
-          func.replace(/^function\s*.*\s*\(.*\)\s*\{/, '').replace(/}$/, '')
-      );
-    } catch(ex){}
+    if (typeof gEditItemOverlay.toggleFolderTreeVisibility === "function" &&
+        !gEditItemOverlay.toggleFolderTreeVisibility._openbookWrapped) {
+      const origToggle = gEditItemOverlay.toggleFolderTreeVisibility;
+      const wrappedToggle = function (...args) {
+        const res = origToggle.apply(this, args);
+        ensureSelectedRowVisible(this._folderTree);
+        return res;
+      };
+      wrappedToggle._openbookWrapped = true;
+      gEditItemOverlay.toggleFolderTreeVisibility = wrappedToggle;
+    }
+
+    if (typeof gEditItemOverlay.onFolderMenuListCommand === "function" &&
+        !gEditItemOverlay.onFolderMenuListCommand._openbookWrapped) {
+      const origCommand = gEditItemOverlay.onFolderMenuListCommand;
+      const wrappedCommand = function (...args) {
+        const res = origCommand.apply(this, args);
+        ensureSelectedRowVisible(this._folderTree);
+        return res;
+      };
+      wrappedCommand._openbookWrapped = true;
+      gEditItemOverlay.onFolderMenuListCommand = wrappedCommand;
+    }
 
     this.editBookmarkPanel.addEventListener('popupshowing', this, false);
     this.editBookmarkPanel.addEventListener('popupshown', this, false);
@@ -197,6 +188,14 @@ var openbookResizer = {
     this.editBookmarkPanel.removeEventListener('popupshowing', this, false);
     this.editBookmarkPanel.removeEventListener('popupshown', this, false);
     this.editBookmarkPanel.removeEventListener('popuphiding', this, false);
+    if (this._panelMouseMove) {
+      StarUI.panel?.removeEventListener('mousemove', this._panelMouseMove);
+      this._panelMouseMove = null;
+    }
+    if (this._panelMouseUp) {
+      StarUI.panel?.removeEventListener('mouseup', this._panelMouseUp);
+      this._panelMouseUp = null;
+    }
   },
 
   handleEvent: function(event){
@@ -248,13 +247,15 @@ var openbookResizer = {
 
       var resizer = document.createXULElement("image");
       resizer.setAttribute("class", "openbookResizerGripper");
-      resizer.setAttribute('onmousedown', 'openbookResizer.mousedown(event)');
+      resizer.addEventListener('mousedown', (event) => openbookResizer.mousedown(event));
 
       box.appendChild(resizer);
       panel.appendChild(box);
 
-      panel.setAttribute('onmousemove', 'openbookResizer.mousemove(event)');
-      panel.setAttribute('onmouseup', 'openbookResizer.mouseup(event)');
+      this._panelMouseMove = (event) => openbookResizer.mousemove(event);
+      this._panelMouseUp = (event) => openbookResizer.mouseup(event);
+      panel.addEventListener('mousemove', this._panelMouseMove);
+      panel.addEventListener('mouseup', this._panelMouseUp);
     }
   },
 

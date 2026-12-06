@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name           Private Tabs
-// @version        1.4.1
+// @version        1.5.2
 // @author         aminomancer
 // @homepage       https://github.com/aminomancer
 // @description    An fx-autoconfig port of [Private Tab](https://github.com/xiaoxiaoflood/firefox-scripts/blob/master/chrome/privateTab.uc.js) by xiaoxiaoflood. Adds buttons and menu items allowing you to open a "private tab" in nearly any circumstance in which you'd be able to open a normal tab. Instead of opening a link in a private window, you can open it in a private tab instead. This will use a special container and prevent history storage, depending on user configuration. You can also toggle tabs back and forth between private and normal mode. This script adds two hotkeys: Ctrl+Alt+P to open a new private tab, and Ctrl+Alt+T to toggle private mode for the active tab. These hotkeys can be configured along with several other options at the top of the script file.
@@ -11,6 +11,13 @@
 // @include        chrome://browser/content/places/bookmarksSidebar.xhtml
 // @include        chrome://browser/content/places/historySidebar.xhtml
 // @include        chrome://browser/content/places/places.xhtml
+// @compatibility  Firefox 152
+// @note           2026-07-31 1.4.2 Use the public SessionStore.sys.mjs API for Firefox 153 and Firefox 152+ window-global fallbacks
+// @note           2026-07-31 1.4.3 Replace the CSP-blocked PlacesUIUtils eval patch with a scoped loadTabs wrapper
+// @note           2026-07-31 1.4.4 Anchor the toolbar context menu to the clicked button instead of the event-listener object
+// @note           2026-07-31 1.5.0 Add embedded Chinese and English UI text and locale-specific default container names
+// @note           2026-09-02 1.5.1 Load ContextualIdentityService via moz-src on Firefox 154+ with a resource URI fallback for older versions
+// @note           2026-11-13 1.5.2 Remove the checked attribute when the private tab menu item is unchecked
 // ==/UserScript==
 
 class PrivateTabManager {
@@ -55,33 +62,70 @@ class PrivateTabManager {
   openTabs = new Set();
   BTN_ID = "privateTab-button";
   BTN2_ID = "newPrivateTab-button";
+  messages = {
+    "en-US": {
+      containerName: "Private",
+      newPrivateTab: "New Private Tab",
+      newPrivateTabTooltip: "Open a new private tab ({shortcut})",
+      openAllInPrivateTabs: "Open All in Private Tabs",
+      openInNewPrivateTab: "Open in New Private Tab",
+      openLinkInNewPrivateTab: "Open Link in New Private Tab",
+      privateTab: "Private Tab",
+      accessKey: "v",
+    },
+    "zh-CN": {
+      containerName: "隐私",
+      newPrivateTab: "新建隐私标签页",
+      newPrivateTabTooltip: "打开新的隐私标签页（{shortcut}）",
+      openAllInPrivateTabs: "全部在隐私标签页中打开",
+      openInNewPrivateTab: "在新隐私标签页中打开",
+      openLinkInNewPrivateTab: "在新隐私标签页中打开链接",
+      privateTab: "隐私标签页",
+      accessKey: "隐",
+    },
+  };
+  locale = (Services.locale.appLocaleAsBCP47 || "en-US")
+    .toLowerCase()
+    .startsWith("zh")
+    ? "zh-CN"
+    : "en-US";
+  l10n = this.messages[this.locale];
+
+  formatMessage(key, replacements = {}) {
+    return this.l10n[key].replace(/\{(\w+)\}/g, (placeholder, name) =>
+      Object.hasOwn(replacements, name) ? replacements[name] : placeholder
+    );
+  }
+
   constructor() {
     this.setupPrefs();
-    // the internal duplicateTab method doesn't pass the skipAnimation parameter
-    // to addTrustedTab. so we need to make our own function, which requires us
-    // to access some private objects.
-    // eslint-disable-next-line mozilla/use-chromeutils-import
-    let { SessionStoreInternal, TAB_CUSTOM_VALUES } = Cu.import(
-        "resource:///modules/sessionstore/SessionStore.jsm"
-    );
-    this.SSI = SessionStoreInternal;
-    this.TAB_CUSTOM_VALUES = TAB_CUSTOM_VALUES;
     ChromeUtils.defineESModuleGetters(this, {
+      SessionStore:
+        "resource:///modules/sessionstore/SessionStore.sys.mjs",
       Management: "resource://gre/modules/Extension.sys.mjs",
-      TabState: "resource:///modules/sessionstore/TabState.sys.mjs",
-      TabStateFlusher:
-          "resource:///modules/sessionstore/TabStateFlusher.sys.mjs",
-      ContextualIdentityService:
-          "resource://gre/modules/ContextualIdentityService.sys.mjs",
+    });
+    ChromeUtils.defineLazyGetter(this, "ContextualIdentityService", () => {
+      let lastError;
+      for (let uri of [
+        "moz-src:///toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs",
+        "resource://gre/modules/ContextualIdentityService.sys.mjs",
+      ]) {
+        try {
+          return ChromeUtils.importESModule(uri).ContextualIdentityService;
+        } catch (error) {
+          lastError = error;
+        }
+      }
+      throw lastError;
     });
     this.sss = Cc["@mozilla.org/content/style-sheet-service;1"].getService(
-        Ci.nsIStyleSheetService
+      Ci.nsIStyleSheetService
     );
     let iconsSheet = UC_API.FileSystem.chromeDir().entry();
     iconsSheet.append("uc-context-menu-icons.css");
     this.menuClass = iconsSheet.exists()
-        ? `menuitem-iconic privatetab-icon`
-        : "";
+      ? `menuitem-iconic privatetab-icon`
+      : "";
     this.orig_getAttribute = MozElements.MozTab.prototype.getAttribute;
     this.init();
     if (location.href !== "chrome://browser/content/browser.xhtml") {
@@ -97,8 +141,8 @@ class PrivateTabManager {
         }
       };
       Services.obs.addObserver(
-          delayedListener,
-          "browser-delayed-startup-finished"
+        delayedListener,
+        "browser-delayed-startup-finished"
       );
     }
   }
@@ -106,12 +150,12 @@ class PrivateTabManager {
   async exec() {
     if (PrivateBrowsingUtils.isWindowPrivate(window)) return;
     let openAll = document.getElementById(
-        "placesContext_openBookmarkContainer:tabs"
+      "placesContext_openBookmarkContainer:tabs"
     );
     let openAllPrivate = UC_API.Utils.createElement(document, "menuitem", {
       id: "openAllPrivate",
-      label: "Open All in Private Tabs",
-      accesskey: "v",
+      label: this.l10n.openAllInPrivateTabs,
+      accesskey: this.l10n.accessKey,
       "selection-type": "single|none",
       "node-type": "folder|query_tag",
       class: this.menuClass,
@@ -125,8 +169,8 @@ class PrivateTabManager {
     let openAllLinks = document.getElementById("placesContext_openLinks:tabs");
     let openAllLinksPrivate = UC_API.Utils.createElement(document, "menuitem", {
       id: "openAllLinksPrivate",
-      label: "Open All in Private Tabs",
-      accesskey: "v",
+      label: this.l10n.openAllInPrivateTabs,
+      accesskey: this.l10n.accessKey,
       class: this.menuClass,
       "selection-type": "multiple",
       "node-type": "link",
@@ -141,8 +185,8 @@ class PrivateTabManager {
     let openTab = document.getElementById("placesContext_open:newtab");
     let openPrivate = UC_API.Utils.createElement(document, "menuitem", {
       id: "openPrivate",
-      label: "Open in a New Private Tab",
-      accesskey: "v",
+      label: this.l10n.openInNewPrivateTab,
+      accesskey: this.l10n.accessKey,
       class: this.menuClass,
       "selection-type": "single",
       "node-type": "link",
@@ -151,17 +195,17 @@ class PrivateTabManager {
     openPrivate.addEventListener("command", e => {
       let view = e.target.parentElement._view;
       PlacesUIUtils._openNodeIn(
-          view.selectedNode,
-          "tab",
-          view.ownerWindow,
-          false,
-          this.container.userContextId
+        view.selectedNode,
+        "tab",
+        view.ownerWindow,
+        false,
+        this.container.userContextId
       );
     });
 
     document
-        .getElementById("placesContext")
-        .addEventListener("popupshowing", this);
+      .getElementById("placesContext")
+      .addEventListener("popupshowing", this);
 
     if (location.href !== "chrome://browser/content/browser.xhtml") return;
 
@@ -192,71 +236,71 @@ class PrivateTabManager {
 
     let menuOpenLink = UC_API.Utils.createElement(document, "menuitem", {
       id: "menu_newPrivateTab",
-      label: "New Private Tab",
-      accesskey: "v",
+      label: this.l10n.newPrivateTab,
+      accesskey: this.l10n.accessKey,
       acceltext: ShortcutUtils.prettifyShortcut(newPrivateTabKey),
       class: this.menuClass,
     });
     document.getElementById("menu_newNavigatorTab").after(menuOpenLink);
     menuOpenLink.addEventListener("command", e =>
-        e.target.ownerGlobal.privateTab.BrowserOpenTabPrivate()
+      this.getWindowForNode(e.target).privateTab.BrowserOpenTabPrivate()
     );
 
     let openLink = UC_API.Utils.createElement(document, "menuitem", {
       id: "openLinkInPrivateTab",
-      label: "Open Link in New Private Tab",
-      accesskey: "v",
+      label: this.l10n.openLinkInNewPrivateTab,
+      accesskey: this.l10n.accessKey,
       class: this.menuClass,
       hidden: true,
     });
     openLink.addEventListener("command", e => {
-      let win = e.target.ownerGlobal;
+      let win = this.getWindowForNode(e.target);
       win.openLinkIn(
-          win.gContextMenu.linkURL,
-          "tab",
-          win.gContextMenu._openLinkInParameters({
-            userContextId: win.privateTab.container.userContextId,
-            triggeringPrincipal: e.target.ownerDocument.nodePrincipal,
-          })
+        win.gContextMenu.linkURL,
+        "tab",
+        win.gContextMenu._openLinkInParameters({
+          userContextId: win.privateTab.container.userContextId,
+          triggeringPrincipal: e.target.ownerDocument.nodePrincipal,
+        })
       );
     });
 
     document
-        .getElementById("contentAreaContextMenu")
-        .addEventListener("popupshowing", this);
+      .getElementById("contentAreaContextMenu")
+      .addEventListener("popupshowing", this);
     document
-        .getElementById("contentAreaContextMenu")
-        .addEventListener("popuphidden", this);
+      .getElementById("contentAreaContextMenu")
+      .addEventListener("popuphidden", this);
     document.getElementById("context-openlinkintab").after(openLink);
 
     let toggleTab = UC_API.Utils.createElement(document, "menuitem", {
       id: "toggleTabPrivateState",
-      label: "Private Tab",
+      label: this.l10n.privateTab,
       type: "checkbox",
-      accesskey: "v",
+      accesskey: this.l10n.accessKey,
       acceltext: ShortcutUtils.prettifyShortcut(toggleKey),
     });
     document.getElementById("context_pinTab").after(toggleTab);
     toggleTab.addEventListener("command", e => {
-      let win = e.target.ownerGlobal;
+      let win = this.getWindowForNode(e.target);
       win.privateTab.togglePrivate(win.TabContextMenu.contextTab);
     });
 
     document
-        .getElementById("tabContextMenu")
-        .addEventListener("popupshowing", this);
+      .getElementById("tabContextMenu")
+      .addEventListener("popupshowing", this);
 
     let privateMask = document.querySelector(
-        ".private-browsing-indicator-with-label"
+      ".private-browsing-indicator-with-label"
     );
     privateMask.classList.add("private-mask");
 
     let btn2 = UC_API.Utils.createElement(document, "toolbarbutton", {
       id: this.BTN2_ID,
-      label: "New Private Tab",
-      tooltiptext: `Open a new private tab (${ShortcutUtils.prettifyShortcut(
-          newPrivateTabKey
-      )})`,
+      label: this.l10n.newPrivateTab,
+      tooltiptext: this.formatMessage("newPrivateTabTooltip", {
+        shortcut: ShortcutUtils.prettifyShortcut(newPrivateTabKey),
+      }),
       class: "toolbarbutton-1 chromeclass-toolbar-additional",
     });
 
@@ -276,68 +320,68 @@ class PrivateTabManager {
       if (att == "usercontextid" && this.isToggling) {
         delete this.isToggling;
         return window.privateTab.orig_getAttribute.call(this, att) ==
-        window.privateTab.container.userContextId
-            ? 0
-            : window.privateTab.container.userContextId;
+          window.privateTab.container.userContextId
+          ? 0
+          : window.privateTab.container.userContextId;
       }
       return window.privateTab.orig_getAttribute.call(this, att);
     };
 
     customElements.get("tabbrowser-tabs").prototype._updateNewTabVisibility =
-        function () {
-          let wrap = n =>
-              n.parentNode.localName == "toolbarpaletteitem" ? n.parentNode : n;
-          let unwrap = n =>
-              n && n.localName == "toolbarpaletteitem" ? n.firstElementChild : n;
+      function () {
+        let wrap = n =>
+          n.parentNode.localName == "toolbarpaletteitem" ? n.parentNode : n;
+        let unwrap = n =>
+          n && n.localName == "toolbarpaletteitem" ? n.firstElementChild : n;
 
-          let newTabFirst = false;
-          let sibling = (id, otherId) => {
-            let sib = this;
-            do {
-              if (sib.id == "new-tab-button") newTabFirst = true;
-              sib = unwrap(wrap(sib).nextElementSibling);
-            } while (
-                sib &&
-                (sib.hidden || sib.id == "alltabs-button" || sib.id == otherId)
-                );
-            return sib?.id == id && sib;
-          };
-
-          const kAttr = "hasadjacentnewtabbutton";
-          let adjacentNewTab = sibling(
-              "new-tab-button",
-              window.privateTab.BTN_ID
+        let newTabFirst = false;
+        let sibling = (id, otherId) => {
+          let sib = this;
+          do {
+            if (sib.id == "new-tab-button") newTabFirst = true;
+            sib = unwrap(wrap(sib).nextElementSibling);
+          } while (
+            sib &&
+            (sib.hidden || sib.id == "alltabs-button" || sib.id == otherId)
           );
-          if (adjacentNewTab) {
-            this.setAttribute(kAttr, "true");
-          } else {
-            this.removeAttribute(kAttr);
-          }
-
-          const kAttr2 = "hasadjacentnewprivatetabbutton";
-          let adjacentPrivateTab = sibling(
-              window.privateTab.BTN_ID,
-              "new-tab-button"
-          );
-          if (adjacentPrivateTab) {
-            this.setAttribute(kAttr2, "true");
-          } else {
-            this.removeAttribute(kAttr2);
-          }
-
-          if (adjacentNewTab && adjacentPrivateTab) {
-            let doc = adjacentPrivateTab.ownerDocument;
-            if (newTabFirst) {
-              doc
-                  .getElementById("tabs-newtab-button")
-                  .after(doc.getElementById(window.privateTab.BTN2_ID));
-            } else {
-              doc
-                  .getElementById(window.privateTab.BTN2_ID)
-                  .after(doc.getElementById("tabs-newtab-button"));
-            }
-          }
+          return sib?.id == id && sib;
         };
+
+        const kAttr = "hasadjacentnewtabbutton";
+        let adjacentNewTab = sibling(
+          "new-tab-button",
+          window.privateTab.BTN_ID
+        );
+        if (adjacentNewTab) {
+          this.setAttribute(kAttr, "true");
+        } else {
+          this.removeAttribute(kAttr);
+        }
+
+        const kAttr2 = "hasadjacentnewprivatetabbutton";
+        let adjacentPrivateTab = sibling(
+          window.privateTab.BTN_ID,
+          "new-tab-button"
+        );
+        if (adjacentPrivateTab) {
+          this.setAttribute(kAttr2, "true");
+        } else {
+          this.removeAttribute(kAttr2);
+        }
+
+        if (adjacentNewTab && adjacentPrivateTab) {
+          let doc = adjacentPrivateTab.ownerDocument;
+          if (newTabFirst) {
+            doc
+              .getElementById("tabs-newtab-button")
+              .after(doc.getElementById(window.privateTab.BTN2_ID));
+          } else {
+            doc
+              .getElementById(window.privateTab.BTN2_ID)
+              .after(doc.getElementById("tabs-newtab-button"));
+          }
+        }
+      };
     gBrowser.tabContainer._updateNewTabVisibility();
     if (!Services.ppmm.sharedData.get("uc_privateTabs")) {
       CustomizableUI.createWidget({
@@ -348,14 +392,14 @@ class PrivateTabManager {
         onBuild: doc => {
           let btn = UC_API.Utils.createElement(doc, "toolbarbutton", {
             id: this.BTN_ID,
-            label: "New Private Tab",
-            tooltiptext: `Open a new private tab (${ShortcutUtils.prettifyShortcut(
-                newPrivateTabKey
-            )})`,
+            label: this.l10n.newPrivateTab,
+            tooltiptext: this.formatMessage("newPrivateTabTooltip", {
+              shortcut: ShortcutUtils.prettifyShortcut(newPrivateTabKey),
+            }),
             class: "toolbarbutton-1 chromeclass-toolbar-additional",
           });
           btn.addEventListener("command", e =>
-              e.target.ownerGlobal.privateTab.BrowserOpenTabPrivate()
+            this.getWindowForNode(e.target).privateTab.BrowserOpenTabPrivate()
           );
 
           return btn;
@@ -368,12 +412,16 @@ class PrivateTabManager {
   init() {
     this.ContextualIdentityService.ensureDataReady();
     this.container = this.ContextualIdentityService._identities.find(
-        container => container.name == "Private"
+      container => container.name == this.l10n.containerName
     );
     if (!this.container) {
-      this.ContextualIdentityService.create("Private", "fingerprint", "purple");
+      this.ContextualIdentityService.create(
+        this.l10n.containerName,
+        "fingerprint",
+        "purple"
+      );
       this.container = this.ContextualIdentityService._identities.find(
-          container => container.name == "Private"
+        container => container.name == this.l10n.containerName
       );
     } else if (!this.config.neverClearData) {
       this.clearData();
@@ -381,9 +429,9 @@ class PrivateTabManager {
 
     let style = {
       url: Services.io.newURI(
-          `data:text/css;charset=UTF-8,${encodeURIComponent(
-              `.privatetab-icon, #${this.BTN_ID}, #${this.BTN2_ID} { list-style-image: url(chrome://browser/skin/privateBrowsing.svg) !important; fill: currentColor; -moz-context-properties: fill; } @-moz-document url('chrome://browser/content/browser.xhtml') { .private-mask[enabled="true"] { display: flex !important; } .private-mask:not([enabled="true"]) { display: none !important; } #tabbrowser-tabs[hasadjacentnewprivatetabbutton]:not([overflow]) ~ #${this.BTN_ID}, #tabbrowser-tabs[overflow] > #tabbrowser-arrowscrollbox > #tabbrowser-arrowscrollbox-periphery > #${this.BTN2_ID}, #tabbrowser-tabs:not([hasadjacentnewprivatetabbutton]) > #tabbrowser-arrowscrollbox > #tabbrowser-arrowscrollbox-periphery > #${this.BTN2_ID}, #TabsToolbar[customizing="true"] #${this.BTN2_ID} { display: none; } .tabbrowser-tab[usercontextid="${this.container.userContextId}"] .tab-label { text-decoration: underline !important; text-decoration-color: -moz-nativehyperlinktext !important; text-decoration-style: dashed !important; } .tabbrowser-tab[usercontextid="${this.container.userContextId}"][pinned] .tab-icon-image, .tabbrowser-tab[usercontextid="${this.container.userContextId}"][pinned] .tab-throbber { border-bottom: 1px dashed -moz-nativehyperlinktext !important; }}`
-          )}`
+        `data:text/css;charset=UTF-8,${encodeURIComponent(
+          `.privatetab-icon, #${this.BTN_ID}, #${this.BTN2_ID} { list-style-image: url(chrome://browser/skin/privateBrowsing.svg) !important; fill: currentColor; -moz-context-properties: fill; } @-moz-document url('chrome://browser/content/browser.xhtml') { .private-mask[enabled="true"] { display: flex !important; } .private-mask:not([enabled="true"]) { display: none !important; } #tabbrowser-tabs[hasadjacentnewprivatetabbutton]:not([overflow]) ~ #${this.BTN_ID}, #tabbrowser-tabs[overflow] > #tabbrowser-arrowscrollbox > #tabbrowser-arrowscrollbox-periphery > #${this.BTN2_ID}, #tabbrowser-tabs:not([hasadjacentnewprivatetabbutton]) > #tabbrowser-arrowscrollbox > #tabbrowser-arrowscrollbox-periphery > #${this.BTN2_ID}, #TabsToolbar[customizing="true"] #${this.BTN2_ID} { display: none; } .tabbrowser-tab[usercontextid="${this.container.userContextId}"] .tab-label { text-decoration: underline !important; text-decoration-color: -moz-nativehyperlinktext !important; text-decoration-style: dashed !important; } .tabbrowser-tab[usercontextid="${this.container.userContextId}"][pinned] .tab-icon-image, .tabbrowser-tab[usercontextid="${this.container.userContextId}"][pinned] .tab-throbber { border-bottom: 1px dashed -moz-nativehyperlinktext !important; }}`
+        )}`
       ),
       type: this.sss.USER_SHEET,
     };
@@ -397,29 +445,52 @@ class PrivateTabManager {
       const lazy = {};
       ChromeUtils.defineESModuleGetters(lazy, {
         BrowserWindowTracker:
-            "resource:///modules/BrowserWindowTracker.sys.mjs",
-        PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
-        PrivateBrowsingUtils:
-            "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+          "resource:///modules/BrowserWindowTracker.sys.mjs",
       });
       function getBrowserWindow(aWindow) {
         // Prefer the caller window if it's a browser window, otherwise use
         // the top browser window.
         return aWindow &&
-        aWindow.document.documentElement.getAttribute("windowtype") ==
-        "navigator:browser"
-            ? aWindow
-            : lazy.BrowserWindowTracker.getTopWindow();
+          aWindow.document.documentElement.getAttribute("windowtype") ==
+            "navigator:browser"
+          ? aWindow
+          : lazy.BrowserWindowTracker.getTopWindow();
       }
-      let openTabsetString = PlacesUIUtils.openTabset.toString();
-      eval(
-          `PlacesUIUtils.openTabset = ${
-              openTabsetString.startsWith("function") ? "" : "function "
-          }${openTabsetString.replace(
-              /(\s+)(inBackground: loadInBackground,)/,
-              "$1$2$1userContextId: aEvent.userContextId || 0,"
-          )}`
-      );
+      const originalOpenTabset = PlacesUIUtils.openTabset;
+      PlacesUIUtils.openTabset = function (items, event, sourceWindow) {
+        const userContextId = event?.userContextId;
+        const browserWindow = getBrowserWindow(sourceWindow);
+        const tabBrowser = browserWindow?.gBrowser;
+        if (!userContextId || !tabBrowser) {
+          return originalOpenTabset.call(this, items, event, sourceWindow);
+        }
+
+        const originalLoadTabs = tabBrowser.loadTabs;
+        const loadTabsDescriptor = Object.getOwnPropertyDescriptor(
+          tabBrowser,
+          "loadTabs"
+        );
+        Object.defineProperty(tabBrowser, "loadTabs", {
+          configurable: true,
+          writable: true,
+          value(urls, options = {}) {
+            return originalLoadTabs.call(this, urls, {
+              ...options,
+              userContextId,
+            });
+          },
+        });
+
+        try {
+          return originalOpenTabset.call(this, items, event, sourceWindow);
+        } finally {
+          if (loadTabsDescriptor) {
+            Object.defineProperty(tabBrowser, "loadTabs", loadTabsDescriptor);
+          } else {
+            delete tabBrowser.loadTabs;
+          }
+        }
+      };
     }
 
     const { WebExtensionPolicy } = Cu.getGlobalForObject(Services);
@@ -461,70 +532,23 @@ class PrivateTabManager {
   }
 
   duplicateTab(tab, { index, inBackground }) {
-    // Create a new tab.
-    let userContextId = tab.getAttribute("usercontextid");
+    // SessionStore owns the custom-value map and current restore pipeline.
+    return this.SessionStore.duplicateTab(
+      this.getWindowForNode(tab),
+      tab,
+      0,
+      true,
+      { inBackground, tabIndex: index }
+    );
+  }
 
-    let tabOptions = {
-      userContextId,
-      index,
-      skipAnimation: true,
-      ...(tab == gBrowser.selectedTab
-          ? { relatedToCurrent: true, ownerTab: tab }
-          : {}),
-      skipLoad: true,
-      preferredRemoteType: tab.linkedBrowser.remoteType,
-    };
-    let newTab = gBrowser.addTrustedTab(null, tabOptions);
-
-    // Start the throbber to pretend we're doing something while actually
-    // waiting for data from the frame script. This throbber is disabled
-    // if the URI is a local about: URI.
-    let uriObj = tab.linkedBrowser.currentURI;
-    if (!uriObj || (uriObj && !uriObj.schemeIs("about"))) {
-      newTab.setAttribute("busy", "true");
-    }
-
-    // Hack to ensure that the about:home, about:newtab, and about:welcome
-    // favicon is loaded instantaneously, to avoid flickering and improve
-    // perceived performance.
-    gBrowser.setDefaultIcon(newTab, uriObj);
-
-    // Collect state before flushing.
-    let tabState = this.TabState.collect(tab, this.TAB_CUSTOM_VALUES.get(tab));
-
-    // Flush to get the latest tab state to duplicate.
-    let browser = tab.linkedBrowser;
-    this.TabStateFlusher.flush(browser).then(() => {
-      // The new tab might have been closed in the meantime.
-      if (newTab.closing || !newTab.linkedBrowser) return;
-
-      let window = newTab.ownerGlobal;
-
-      // The tab or its window might be gone.
-      if (!window || !window.__SSi) return;
-
-      // Update state with flushed data. We can't use TabState.clone() here as
-      // the tab to duplicate may have already been closed. In that case we only
-      // have access to the <xul:browser>.
-      let options = { includePrivateData: true };
-      this.TabState.copyFromCache(browser.permanentKey, tabState, options);
-
-      tabState.index += 0;
-      tabState.index = Math.max(
-          1,
-          Math.min(tabState.index, tabState.entries.length)
-      );
-      tabState.pinned = false;
-
-      if (!inBackground) gBrowser.selectedTab = newTab;
-
-      // Restore the state into the new tab.
-      this.SSI.restoreTab(newTab, tabState, {
-        restoreImmediately: true,
-      });
-    });
-
-    return newTab;
+  getWindowForNode(node) {
+    return (
+      node?.documentGlobal ||
+      node?.relevantGlobal ||
+      node?.ownerDocument?.defaultView ||
+      window
+    );
   }
 
   togglePrivate(tab = gBrowser.selectedTab) {
@@ -540,21 +564,21 @@ class PrivateTabManager {
 
   toggleMask() {
     let privateMask = document.querySelector(
-        ".private-browsing-indicator-with-label"
+      ".private-browsing-indicator-with-label"
     );
     if (gBrowser.selectedTab.isToggling) {
       privateMask.setAttribute(
-          "enabled",
-          gBrowser.selectedTab.userContextId == this.container.userContextId
-              ? "false"
-              : "true"
+        "enabled",
+        gBrowser.selectedTab.userContextId == this.container.userContextId
+          ? "false"
+          : "true"
       );
     } else {
       privateMask.setAttribute(
-          "enabled",
-          gBrowser.selectedTab.userContextId == this.container.userContextId
-              ? "true"
-              : "false"
+        "enabled",
+        gBrowser.selectedTab.userContextId == this.container.userContextId
+          ? "true"
+          : "false"
       );
     }
   }
@@ -572,8 +596,8 @@ class PrivateTabManager {
   contentContext(_e) {
     let tab = gBrowser.getTabForBrowser(gContextMenu.browser);
     gContextMenu.showItem(
-        "openLinkInPrivateTab",
-        gContextMenu.onSaveableLink || gContextMenu.onPlainTextLink
+      "openLinkInPrivateTab",
+      gContextMenu.onSaveableLink || gContextMenu.onPlainTextLink
     );
     if (this.isPrivate(tab)) {
       gContextMenu.showItem("context-openlinkincontainertab", false);
@@ -586,31 +610,31 @@ class PrivateTabManager {
 
   tabContext(_e) {
     document
-        .getElementById("toggleTabPrivateState")
-        .setAttribute(
-            "checked",
-            TabContextMenu.contextTab.userContextId == this.container.userContextId
-        );
+      .getElementById("toggleTabPrivateState")
+      .toggleAttribute(
+        "checked",
+        TabContextMenu.contextTab.userContextId == this.container.userContextId
+      );
   }
 
   placesContext(_e) {
     document.getElementById("openPrivate").disabled = document.getElementById(
-        "placesContext_open:newtab"
+      "placesContext_open:newtab"
     ).disabled;
     document.getElementById("openPrivate").hidden = document.getElementById(
-        "placesContext_open:newtab"
+      "placesContext_open:newtab"
     ).hidden;
     document.getElementById("openAllPrivate").disabled =
-        document.getElementById(
-            "placesContext_openBookmarkContainer:tabs"
-        ).disabled;
-    document.getElementById("openAllPrivate").hidden = document.getElementById(
+      document.getElementById(
         "placesContext_openBookmarkContainer:tabs"
+      ).disabled;
+    document.getElementById("openAllPrivate").hidden = document.getElementById(
+      "placesContext_openBookmarkContainer:tabs"
     ).hidden;
     document.getElementById("openAllLinksPrivate").disabled =
-        document.getElementById("placesContext_openLinks:tabs").disabled;
+      document.getElementById("placesContext_openLinks:tabs").disabled;
     document.getElementById("openAllLinksPrivate").hidden =
-        document.getElementById("placesContext_openLinks:tabs").hidden;
+      document.getElementById("placesContext_openLinks:tabs").hidden;
   }
 
   handleEvent(e) {
@@ -646,13 +670,13 @@ class PrivateTabManager {
         } else if (e.button == 2) {
           document.popupNode = document.getElementById(this.BTN_ID);
           document
-              .getElementById("toolbar-context-menu")
-              .openPopup(this, "after_start", 14, -10, false, false);
+            .getElementById("toolbar-context-menu")
+            .openPopup(e.currentTarget, "after_start", 14, -10, false, false);
           document.getElementsByClassName(
-              "customize-context-removeFromToolbar"
+            "customize-context-removeFromToolbar"
           )[0].disabled = false;
           document.getElementsByClassName(
-              "customize-context-moveToPanel"
+            "customize-context-moveToPanel"
           )[0].disabled = false;
           e.preventDefault();
         }
@@ -695,12 +719,12 @@ class PrivateTabManager {
   onWidgetAfterCreation(id) {
     if (id == this.BTN_ID) {
       let newTabPlacement =
-          CustomizableUI.getPlacementOfWidget("new-tab-button")?.position;
+        CustomizableUI.getPlacementOfWidget("new-tab-button")?.position;
       if (newTabPlacement) {
         CustomizableUI.addWidgetToArea(
-            this.BTN_ID,
-            CustomizableUI.AREA_TABSTRIP,
-            newTabPlacement + 1
+          this.BTN_ID,
+          CustomizableUI.AREA_TABSTRIP,
+          newTabPlacement + 1
         );
       }
       gBrowser.tabContainer._updateNewTabVisibility();
@@ -710,10 +734,10 @@ class PrivateTabManager {
 
   get observePrivateTabs() {
     return (
-        this._observePrivateTabs ||
-        (this._observePrivateTabs =
-            !this.config.neverClearData &&
-            !this.config.doNotClearDataUntilFxIsClosed)
+      this._observePrivateTabs ||
+      (this._observePrivateTabs =
+        !this.config.neverClearData &&
+        !this.config.doNotClearDataUntilFxIsClosed)
     );
   }
 
@@ -721,9 +745,9 @@ class PrivateTabManager {
     if (!baseURL) return;
     this.TST_STYLE = {
       uri: Services.io.newURI(
-          `data:text/css;charset=UTF-8,${encodeURIComponent(
-              `@-moz-document url-prefix(${baseURL}sidebar/sidebar.html) { .tab.contextual-identity-firefox-container-${this.container.userContextId} .label-content { text-decoration: underline !important; text-decoration-color: -moz-nativehyperlinktext !important; text-decoration-style: dashed !important; } .tab.contextual-identity-firefox-container-${this.container.userContextId} tab-favicon { border-bottom: 1px dashed -moz-nativehyperlinktext !important;}}`
-          )}`
+        `data:text/css;charset=UTF-8,${encodeURIComponent(
+          `@-moz-document url-prefix(${baseURL}sidebar/sidebar.html) { .tab.contextual-identity-firefox-container-${this.container.userContextId} .label-content { text-decoration: underline !important; text-decoration-color: -moz-nativehyperlinktext !important; text-decoration-style: dashed !important; } .tab.contextual-identity-firefox-container-${this.container.userContextId} tab-favicon { border-bottom: 1px dashed -moz-nativehyperlinktext !important;}}`
+        )}`
       ),
       type: this.sss.USER_SHEET,
     };

@@ -68,7 +68,7 @@ keys['Alt+F'] = function (event) {
 
 
 keys['Alt+P'] = function (event) {
-    event.target.ownerGlobal.BrowserPageInfo();
+    (event?.target?.relevantGlobal || event?.target?.ownerGlobal || window).BrowserPageInfo();
 }; //查看页面信息
 
 keys['Alt+Z'] = function () {
@@ -79,25 +79,23 @@ keys['Alt+Z'] = function () {
     }
 }; //恢复关闭标签页
 
-keys['Alt+V'] = function () {
-    let url = readFromClipboard();
+keys['Alt+V'] = function (event) {
+    const raw = (readFromClipboard() || "").trim();
+    if (!raw) return;
+    let targetUrl = raw;
     try {
-        switchToTabHavingURI(url, true);
-    } catch (ex) {
-        var reg = /[a-zA-Z0-9][-a-zA-Z0-9]{0,62}(\.[a-zA-Z0-9][-a-zA-Z0-9]{0,62})+\.?/;
-        if (!reg.test(url)) {
-            url = 'https://www.baidu.com/s?wd=' + encodeURIComponent(url);
-        } else {
-            if (url.substring(4, 0).toLowerCase() == "http") {
-                url = encodeURIComponent(url);
-            } else {
-                url = 'http://' + encodeURIComponent(url);
-            }
+        if (!/^[a-zA-Z][a-zA-Z\d+.-]*:/.test(raw)) {
+            const domainReg = /^[a-zA-Z0-9][-a-zA-Z0-9]{0,62}(\.[a-zA-Z0-9][-a-zA-Z0-9]{0,62})+\.?(?:[/:?#].*)?$/;
+            targetUrl = domainReg.test(raw)
+                ? `https://${raw}`
+                : `https://www.google.com/search?q=${encodeURIComponent(raw)}`;
         }
-        switchToTabHavingURI(url, true);
+        switchToTabHavingURI(targetUrl, true);
+    } catch (ex) {
+        switchToTabHavingURI(`https://www.google.com/search?q=${encodeURIComponent(raw)}`, true);
     }
-    e.preventDefault();
-    e.stopPropagation();
+    event?.preventDefault?.();
+    event?.stopPropagation?.();
 }; //打开剪切板地址
 
 
@@ -118,7 +116,7 @@ keys['Ctrl+Shift+Alt+C'] = function () {
         var txt = "";
         gBrowser.tabs.forEach(function (tab) {
             var url = gBrowser.getBrowserForTab(tab).currentURI.spec;
-            txt += "[" + tab.label + "]" + "(" + url + ")" + "\r\r"
+            txt += "[" + tab.label + "]" + "(" + url + ")\n";
         });
         gClipboardHelper.copyString(txt);
     })();

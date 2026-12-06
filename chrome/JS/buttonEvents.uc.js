@@ -1,235 +1,266 @@
+// ==UserScript==
 // @name           Button Events
-// @version        0.0.1
+// @version        0.2.0
 // @author         xiecang
-// @homepage       https://github.com/xiecang/firefox-config
+// @homepageURL    https://github.com/xiecang/firefox-config
+// @include        main
+// @compatibility  Firefox 152
+// @note           2026-12-06 补齐 UserScript 头，修复 Google 搜索 URL、地址栏 auxclick 中键复制、SidebarController 兼容、空值保护与 unload 清理
 // @long-description
 // @description
 /*
 中键点击地址栏自动复制网址
 左键「侧边栏」打开历史记录，右键打开书签
-双击 侧边栏顶部 切换左右的停靠位置
+双击侧边栏顶部切换左右停靠位置
 右键「历史按钮」恢复最后关闭的标签
 右键「下载按钮」打开下载历史
 右键「三道杠」右侧打开侧边栏
-右键「地址栏书签图标」 打开书签管理界面
-右键「新建标签按钮」访问剪切板内容
-中键「新建标签页按钮」恢复关闭的标签页
-右键「地址栏刷新按钮」 强制刷新页面（跳过缓存）
+右键「地址栏书签图标」打开书签管理界面
+右键「新建标签按钮」访问剪贴板内容
+中键「新建标签页按钮/标签栏」恢复关闭的标签页
+右键「地址栏刷新按钮」强制刷新页面（跳过缓存）
 */
-// @downloadURL    https://cdn.jsdelivr.net/gh/xiecang/firefox-config@master/JS/buttonEvents.uc.js
-// @updateURL      https://cdn.jsdelivr.net/gh/xiecang/firefox-config@master/JS/buttonEvents.uc.js
+// @downloadURL    https://cdn.jsdelivr.net/gh/xiecang/firefox-config@master/chrome/JS/buttonEvents.uc.js
+// @updateURL      https://cdn.jsdelivr.net/gh/xiecang/firefox-config@master/chrome/JS/buttonEvents.uc.js
 // ==/UserScript==
 
+(function () {
+    "use strict";
 
-class ButtonEvents {
-    constructor() {
-        // 中键点击地址栏自动复制网址
-        this.urlbarEvents()
-
-        // 左键「侧边栏」打开历史记录，右键打开书签
-        this.sidebarButtonEvents()
-
-        // 双击 侧边栏顶部 切换左右的停靠位置
-        this.sidebarHeaderEvents()
-
-        // 右键「历史按钮」恢复最后关闭的标签
-        this.historyPanelmenuEvents()
-
-        // 右键「下载按钮」打开下载历史
-        this.rightClickOpenDownloadHistory()
-
-        // 右键「三道杠」右侧打开侧边栏
-        this.rightClickOpenSideBar()
-
-        //右键「地址栏书签图标」 打开书签管理界面
-        this.rightClickOpenBenchmarkManager()
-        
-        // 右键「新建标签按钮」访问剪切板内容
-        this.rightClickNewTabButtonReadClipboard()
-
-        // 中键「新建标签页按钮」恢复关闭的标签页
-        this.middleClickNewTabButtonOpenLastCloseTab()
-        
-        // 右键「地址栏刷新按钮」 强制刷新页面（跳过缓存）
-        this.rightClickReloadButtonSkipCache()
+    function resolveClipboardTarget(rawText) {
+        const text = (rawText || "").trim();
+        if (!text) return null;
+        if (/^[a-zA-Z][a-zA-Z\d+.-]*:/.test(text)) {
+            return text;
+        }
+        const domainLike = /^[a-zA-Z0-9][-a-zA-Z0-9]{0,62}(\.[a-zA-Z0-9][-a-zA-Z0-9]{0,62})+\.?(?:[/:?#].*)?$/;
+        if (domainLike.test(text)) {
+            return `https://${text}`;
+        }
+        return `https://www.google.com/search?q=${encodeURIComponent(text)}`;
     }
 
-    // 中键点击地址栏自动复制网址
-    urlbarEvents() {
-        if (location.href.startsWith('chrome://browser/content/browser.x')) {
-            document.getElementById('urlbar').addEventListener('click', function (e) {
-                if (e.button == 1) {
-                    let gClipboardHelper = Components.classes['@mozilla.org/widget/clipboardhelper;1'].getService(Components.interfaces.nsIClipboardHelper);
-                    gClipboardHelper.copyString(gBrowser.currentURI.spec);
+    function getSidebarController() {
+        return window.SidebarController || window.SidebarUI || null;
+    }
+
+    class ButtonEvents {
+        constructor() {
+            this._cleanups = [];
+            this._lastMiddleCopyAt = 0;
+            this._lastUndoCloseAt = 0;
+
+            this.urlbarEvents();
+            this.sidebarButtonEvents();
+            this.sidebarHeaderEvents();
+            this.historyPanelmenuEvents();
+            this.rightClickOpenDownloadHistory();
+            this.rightClickOpenSideBar();
+            this.rightClickOpenBookmarkManager();
+            this.rightClickNewTabButtonReadClipboard();
+            this.middleClickNewTabButtonOpenLastCloseTab();
+            this.rightClickReloadButtonSkipCache();
+
+            const onUnload = () => this.destroy();
+            window.addEventListener("unload", onUnload, { once: true });
+            this._cleanups.push(() => window.removeEventListener("unload", onUnload));
+        }
+
+        _listen(target, type, handler, options = false) {
+            if (!target || typeof target.addEventListener !== "function") return;
+            target.addEventListener(type, handler, options);
+            this._cleanups.push(() => target.removeEventListener(type, handler, options));
+        }
+
+        destroy() {
+            while (this._cleanups.length > 0) {
+                try {
+                    this._cleanups.pop()();
+                } catch (ex) {}
+            }
+        }
+
+        // 中键点击地址栏自动复制网址（Firefox 136+ 同时覆盖 auxclick 与 click 并去重）
+        urlbarEvents() {
+            if (!location.href.startsWith("chrome://browser/content/browser.x")) return;
+            const urlbar = document.getElementById("urlbar");
+            if (!urlbar) return;
+
+            const onMiddleClick = (e) => {
+                if (e.button !== 1) return;
+                const now = Date.now();
+                if (now - this._lastMiddleCopyAt < 100) return;
+                this._lastMiddleCopyAt = now;
+                const clipboard = Cc["@mozilla.org/widget/clipboardhelper;1"].getService(Ci.nsIClipboardHelper);
+                clipboard.copyString(gBrowser.currentURI.spec);
+            };
+            this._listen(urlbar, "auxclick", onMiddleClick, false);
+            this._listen(urlbar, "click", onMiddleClick, false);
+        }
+
+        // 左键「侧边栏」打开历史记录，右键打开书签
+        sidebarButtonEvents() {
+            const btn = document.getElementById("sidebar-button");
+            if (!btn) return;
+            this._listen(btn, "click", (e) => {
+                const sidebar = getSidebarController();
+                if (!sidebar) return;
+                if (e.button === 0) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    sidebar.toggle("viewHistorySidebar");
+                } else if (e.button === 2) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    sidebar.toggle("viewBookmarksSidebar");
+                }
+            }, false);
+        }
+
+        // 双击侧边栏顶部切换左右停靠位置
+        sidebarHeaderEvents() {
+            const header = document.getElementById("sidebar-header");
+            if (!header) return;
+            this._listen(header, "dblclick", (e) => {
+                if (e.button === 0) {
+                    const key = "sidebar.position_start";
+                    Services.prefs.setBoolPref(key, !Services.prefs.getBoolPref(key, true));
+                }
+            }, false);
+        }
+
+        // 右键「历史按钮」恢复最后关闭的标签
+        historyPanelmenuEvents() {
+            const btn = document.getElementById("history-panelmenu");
+            if (!btn) return;
+            this._listen(btn, "click", (e) => {
+                if (e.button === 2) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    undoCloseTab();
+                }
+            }, false);
+        }
+
+        // 右键「下载按钮」打开下载历史
+        rightClickOpenDownloadHistory() {
+            const btn = document.getElementById("downloads-button");
+            if (!btn) return;
+            this._listen(btn, "click", (e) => {
+                if (e.button === 2) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    DownloadsPanel.showDownloadsHistory();
+                }
+            }, false);
+        }
+
+        // 右键「三道杠」右侧打开侧边栏
+        rightClickOpenSideBar() {
+            const btn = document.getElementById("PanelUI-menu-button");
+            if (!btn) return;
+            this._listen(btn, "click", (e) => {
+                if (e.button === 2) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    document.getElementById("sidebar-button")?.click();
+                    Services.prefs.setBoolPref("sidebar.position_start", false);
+                }
+            }, false);
+        }
+
+        // 右键「地址栏书签图标」打开书签管理界面
+        rightClickOpenBookmarkManager() {
+            const box = document.getElementById("star-button-box");
+            if (!box) return;
+            this._listen(box, "click", (e) => {
+                if (e.button === 2) {
+                    e.preventDefault();
+                    PlacesCommandHook.showPlacesOrganizer("AllBookmarks");
+                }
+            }, false);
+        }
+
+        // 右键「新建标签按钮」访问剪贴板内容
+        rightClickNewTabButtonReadClipboard() {
+            if (!location.href.startsWith("chrome://browser/content/browser.x")) return;
+            this._listen(window, "click", (e) => {
+                const orig = e.originalTarget;
+                if (
+                    e.button === 2 &&
+                    orig &&
+                    typeof orig.matches === "function" &&
+                    (orig.matches("#tabs-newtab-button") || orig.matches("#new-tab-button"))
+                ) {
+                    const target = resolveClipboardTarget(readFromClipboard());
+                    if (target) {
+                        try {
+                            switchToTabHavingURI(target, true);
+                        } catch (ex) {
+                            switchToTabHavingURI(
+                                `https://www.google.com/search?q=${encodeURIComponent(readFromClipboard() || "")}`,
+                                true
+                            );
+                        }
+                    }
+                    e.preventDefault();
+                    e.stopPropagation();
+                }
+            }, false);
+        }
+
+        // 中键「新建标签页按钮/标签栏」恢复关闭的标签页（auxclick + click 去重）
+        middleClickNewTabButtonOpenLastCloseTab() {
+            const onMiddleClick = (e) => {
+                if (e.button !== 1) return;
+                if (e.target.localName !== "tabs" && e.target.localName !== "toolbarbutton") return;
+                const now = Date.now();
+                if (now - this._lastUndoCloseAt < 100) return;
+                this._lastUndoCloseAt = now;
+                undoCloseTab(0);
+                e.preventDefault();
+                e.stopPropagation();
+            };
+            const newTabBtn = document.getElementById("new-tab-button");
+            if (newTabBtn) {
+                this._listen(newTabBtn, "auxclick", onMiddleClick, false);
+                this._listen(newTabBtn, "click", onMiddleClick, false);
+            }
+            if (gBrowser?.tabContainer) {
+                this._listen(gBrowser.tabContainer, "auxclick", onMiddleClick, true);
+                this._listen(gBrowser.tabContainer, "click", onMiddleClick, true);
+            }
+        }
+
+        // 右键「地址栏刷新按钮」强制刷新页面（跳过缓存）
+        rightClickReloadButtonSkipCache() {
+            const btn = document.getElementById("reload-button");
+            if (!btn) return;
+            this._listen(btn, "click", (event) => {
+                if (event.button === 2) {
+                    event.preventDefault();
+                    BrowserReloadSkipCache();
                 }
             }, false);
         }
     }
 
-    // 左键「侧边栏」打开历史记录，右键打开书签
-    sidebarButtonEvents() {
-        let viewHistorySidebar = document.getElementById('sidebar-button');
-        if (!viewHistorySidebar) return;
-        let menupopup = viewHistorySidebar.firstChild;
-        viewHistorySidebar.addEventListener("click", function (e) {
-            if (e.button == 0) {
-                // 左键「侧边栏」打开历史记录，右键打开书签
-                e.preventDefault();
-                e.stopPropagation();
-                //document.getElementById('toolbar-context-menu').style.display="none";
-                SidebarUI.toggle("viewHistorySidebar");
-                //SidebarUI.toggle("viewBookmarksSidebar");
-            } else if (e.button == 2) {
-                // 右键「侧边栏」打开书签
-                e.preventDefault();
-                e.stopPropagation();
-                //document.getElementById('toolbar-context-menu').style.display="none";
-                SidebarUI.toggle("viewBookmarksSidebar");
-            }
-        }, false);
+    ButtonEvents.resolveClipboardTarget = resolveClipboardTarget;
 
+    function boot() {
+        window.xcButtonEvents?.destroy?.();
+        window.xcButtonEvents = new ButtonEvents();
     }
 
-    // 双击 侧边栏顶部 切换左右的停靠位置
-    sidebarHeaderEvents() {
-        let SidebarFloat = document.getElementById('sidebar-header');
-        if (!SidebarFloat) return;
-        // let menupopup = SidebarFloat.firstChild;
-        SidebarFloat.addEventListener("dblclick", function (e) {
-            if (e.button == 0) {
-                let key = "sidebar.position_start";
-                Services.prefs.setBoolPref(key, !Services.prefs.getBoolPref(key));
+    if (typeof gBrowserInit !== "undefined" && gBrowserInit.delayedStartupFinished) {
+        boot();
+    } else {
+        const delayedListener = (subject, topic) => {
+            if (topic === "browser-delayed-startup-finished" && subject === window) {
+                Services.obs.removeObserver(delayedListener, topic);
+                boot();
             }
-        }, false);
+        };
+        Services.obs.addObserver(delayedListener, "browser-delayed-startup-finished");
     }
-
-    // 右键「历史按钮」恢复最后关闭的标签
-    historyPanelmenuEvents() {
-        let UndoClosedTabs = document.getElementById('history-panelmenu');
-        if (!UndoClosedTabs) return;
-        let menupopup = UndoClosedTabs.firstChild;
-        UndoClosedTabs.addEventListener("click", function (e) {
-            if (e.button == 2) {
-                e.preventDefault();
-                e.stopPropagation();
-                //document.getElementById('toolbar-context-menu').style.display="none";
-                // setTimeout(e=>document.getElementById("toolbar-context-menu").hidePopup(), 0);  (会有BUG)
-                undoCloseTab();
-            }
-        }, false);
-    }
-
-    // 右键「下载按钮」打开下载历史
-    rightClickOpenDownloadHistory() {
-        let ShowAllDownload = document.getElementById('downloads-button');
-        if (!ShowAllDownload) return;
-        let menupopup = ShowAllDownload.firstChild;
-        ShowAllDownload.addEventListener("click", function (e) {
-            if (e.button == 2) {
-                e.preventDefault();
-                e.stopPropagation();
-                //document.getElementById('toolbar-context-menu').style.display="none";
-                DownloadsPanel.showDownloadsHistory();
-            }
-        }, false);
-    }
-
-    // 右键「三道杠」右侧打开侧边栏
-    rightClickOpenSideBar() {
-        let OpenAllTabs = document.getElementById('PanelUI-menu-button');
-        if (!OpenAllTabs) return;
-        let menupopup = OpenAllTabs.firstChild;
-        OpenAllTabs.addEventListener("click", function (e) {
-            if (e.button == 2) {
-                e.preventDefault();
-                e.stopPropagation();
-                //document.getElementById('toolbar-context-menu').style.display="none";
-                document.getElementById("sidebar-button").click();
-                Services.prefs.setBoolPref("sidebar.position_start", false);
-            }
-        }, false);
-    }
-
-    // 右键「地址栏书签图标」 打开书签管理界面
-    rightClickOpenBenchmarkManager() {
-        let OpenPlacesOrganizer = document.getElementById('star-button-box');
-        if (!OpenPlacesOrganizer) return;
-        let menupopup = OpenPlacesOrganizer.firstChild;
-        OpenPlacesOrganizer.addEventListener("click", function (e) {
-            if (e.button == 2) {
-                e.preventDefault();
-                PlacesCommandHook.showPlacesOrganizer('AllBookmarks');
-            }
-        }, false);
-
-    }
-
-    rightClickNewTabButtonReadClipboard() {
-        if (!location.href.startsWith('chrome://browser/content/browser.x')) {
-            return
-        }
-        window.addEventListener("click", function (e) {
-            if (e.button === 2 && (e.originalTarget.matches("#tabs-newtab-button") || e.originalTarget.matches("#new-tab-button"))) {
-                let url = readFromClipboard();
-                try {
-                    switchToTabHavingURI(url, true);
-                } catch (ex) {
-                    url = 'https://www.google.com/s?wd=' + encodeURIComponent(url);
-                    switchToTabHavingURI(url, true);
-                }
-                e.preventDefault();
-                e.stopPropagation();
-                // document.getElementById('toolbar-context-menu').style.display="none";
-            }
-        }, false);
-    }
-    
-    // 中键「新建标签页按钮」恢复关闭的标签页
-    middleClickNewTabButtonOpenLastCloseTab() {
-        let ucjsUndoCloseTab = function(e) {
-            // Nur mit Mittelkick
-            if (e.button != 1) {
-                return;
-            }
-            // Klick auf Tab-Leiste und die Neuer Tab Schaltfl?chen
-            if (e.target.localName != 'tabs' && e.target.localName != 'toolbarbutton') {
-                return;
-            }
-            undoCloseTab(0);
-            e.preventDefault();
-            e.stopPropagation();
-        }
-        // Schaltfl?che Neuer Tab
-        document.getElementById('new-tab-button').onclick = ucjsUndoCloseTab;
-        // Tab-Leiste
-        gBrowser.tabContainer.addEventListener('click', ucjsUndoCloseTab, true);
-        window.addEventListener('unload', function uninit() {
-            gBrowser.tabContainer.removeEventListener('click', ucjsUndoCloseTab, true);
-            window.removeEventListener('unload', uninit, false);
-        }, false);
-    }
-
-    // 右键「地址栏刷新按钮」 强制刷新页面（跳过缓存）
-    rightClickReloadButtonSkipCache() {
-        let UndoClosedTabs = document.getElementById('reload-button');
-        if (!UndoClosedTabs) return;
-        UndoClosedTabs.addEventListener("click", function(event) {
-            if (event.button == 2) {
-                event.preventDefault();
-                BrowserReloadSkipCache();
-            }
-        }, false);
-    }
-}
-
-if (gBrowserInit.delayedStartupFinished) {
-    window.xcButtonEvents = new ButtonEvents();
-} else {
-    let delayedListener = (subject, topic) => {
-        if (topic == "browser-delayed-startup-finished" && subject == window) {
-            Services.obs.removeObserver(delayedListener, topic);
-            window.xcButtonEvents = new ButtonEvents();
-        }
-    };
-    Services.obs.addObserver(delayedListener, "browser-delayed-startup-finished");
-}
+})();

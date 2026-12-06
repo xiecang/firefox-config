@@ -8,7 +8,11 @@
 // @description:en Additional shortcuts for Firefox
 // @license        MIT License
 // @charset        UTF-8
-// @version        2025.03.29
+// @compatibility  Firefox 70
+// @note           2026-09-18 新增 eventKeys 键盘事件绑定，避免 Alt 快捷键被主菜单抢占
+// @note           2026.04.05 统一命令调用契约(event / this=window)，新增通用 modal
+// @note           2026.03.04 整理代码
+// @note           2026.01.13 Bug 1369833 Remove `alertsService.showAlertNotification` call once Firefox 147
 // @note           2025.03.29 fix event.target is undefined
 // @note           2024.04.13 修复 openCommand 几个问题
 // @note           2023.07.27 修复 openCommand 不遵循容器设定
@@ -28,7 +32,36 @@
 location.href.startsWith("chrome://browser/content/browser.x") && (function (INTERNAL_MAP, getURLSpecFromFile, _openTrustedLinkIn, syncify) {
 
     // true: 若无外部编辑器则使用代码片段速记器(Scratchpad) | false: 提示设置编辑器路径
-    const useScraptchpad = true;
+    const useScratchpad = true;
+
+    const AlertNotification = Components.Constructor(
+        "@mozilla.org/alert-notification;1",
+        "nsIAlertNotification",
+        "initWithObject"
+    );
+
+    const AlertImage = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMjAwIiB2aWV3Qm94PSIwIDAgMjQgMjQiIGZpbGw9IiMwMDAwMDAiPjxkZWZzPjxwYXRoIGlkPSJmZU5vdGljZVB1c2gwIiBkPSJNMTcgMTFhNCA0IDAgMSAxIDAtOGE0IDQgMCAwIDEgMCA4Wk01IDVoNnYySDV2MTJoMTJ2LTZoMnY2YTIgMiAwIDAgMS0yIDJINWEyIDIgMCAwIDEtMi0yVjdhMiAyIDAgMCAxIDItMloiLz48L2RlZnM+PGcgaWQ9ImZlTm90aWNlUHVzaDEiIGZpbGw9Im5vbmUiIGZpbGwtcnVsZT0iZXZlbm9kZCIgc3Ryb2tlPSJub25lIiBzdHJva2Utd2lkdGg9IjEiPjxnIGlkPSJmZU5vdGljZVB1c2gyIj48bWFzayBpZD0iZmVOb3RpY2VQdXNoMyIgZmlsbD0iIzAwMDAwMCI+PHVzZSBocmVmPSIjZmVOb3RpY2VQdXNoMCIvPjwvbWFzaz48dXNlIGlkPSJmZU5vdGljZVB1c2g0IiBmaWxsPSIjMDAwMDAwIiBmaWxsLXJ1bGU9Im5vbnplcm8iIGhyZWY9IiNmZU5vdGljZVB1c2gwIi8+PC9nPjwvZz48L3N2Zz4=';
+
+    const versionGE = (v) => {
+        return Services.vc.compare(Services.appinfo.version, v) >= 0;
+    }
+
+    const EVENT_KEY_ALIASES = Object.freeze({
+        "BACK": "BACKSPACE", "BACKSPACE": "BACKSPACE", "BKSP": "BACKSPACE", "BS": "BACKSPACE",
+        "RETURN": "ENTER", "RET": "ENTER", "ENTER": "ENTER",
+        "ESC": "ESCAPE", "ESCAPE": "ESCAPE",
+        "PAGEUP": "PAGEUP", "PAGE UP": "PAGEUP", "PGUP": "PAGEUP", "PUP": "PAGEUP",
+        "PAGEDOWN": "PAGEDOWN", "PAGE DOWN": "PAGEDOWN", "PGDN": "PAGEDOWN", "PDN": "PAGEDOWN",
+        "TOP": "ARROWUP", "UP": "ARROWUP", "ARROWUP": "ARROWUP",
+        "BOTTOM": "ARROWDOWN", "DOWN": "ARROWDOWN", "ARROWDOWN": "ARROWDOWN",
+        "LEFT": "ARROWLEFT", "ARROWLEFT": "ARROWLEFT",
+        "RIGHT": "ARROWRIGHT", "ARROWRIGHT": "ARROWRIGHT",
+        "INS": "INSERT", "INSERT": "INSERT",
+        "DEL": "DELETE", "DELETE": "DELETE",
+        "SPACE": "SPACE", "SPACEBAR": "SPACE",
+        "PLUS": "+"
+    });
+    const EVENT_MODIFIER_KEYS = new Set(["ALT", "ALTGRAPH", "CONTROL", "META", "OS", "SHIFT"]);
 
     /**
      * @class KeyChanger
@@ -50,19 +83,26 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (INT
          */
         get FILE () {
             delete this.FILE; // 确保只执行一次
-            let path;
+            let customPath = null;
             try {
                 // 尝试从 about:config 读取自定义路径
-                path = this.prefs.getStringPref("FILE_PATH");
-            } catch (e) {
-                if (this.platform === "win") {
-                    path = 'JS\\_keychanger.js';
-                } else {
-                    path = 'JS/_keychanger.js';
+                customPath = this.prefs.getStringPref("FILE_PATH");
+            } catch (e) {}
+
+            let aFile;
+            if (customPath) {
+                aFile = Services.dirsvc.get("UChrm", Ci.nsIFile);
+                aFile.appendRelativePath(customPath);
+            } else {
+                // 优先读取 fx-autoconfig 的 chrome/JS/_keychanger.js，兼容回退到 chrome/_keychanger.js
+                aFile = Services.dirsvc.get("UChrm", Ci.nsIFile);
+                aFile.appendRelativePath("JS/_keychanger.js");
+                if (!aFile.exists()) {
+                    const fallback = Services.dirsvc.get("UChrm", Ci.nsIFile);
+                    fallback.appendRelativePath("_keychanger.js");
+                    if (fallback.exists()) aFile = fallback;
                 }
             }
-            const aFile = Services.dirsvc.get("UChrm", Ci.nsIFile);
-            aFile.appendRelativePath(path);
 
             if (!aFile.exists()) {
                 saveFile(aFile, '//\n// KeyChanger 配置示例, 更多说明请参考 Github\n//\n\nkeys["ctrl+alt+t"] = function(win,ev){\n    gBrowser.addTab("about:config");\n};\n');
@@ -83,12 +123,16 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (INT
         isBuilding: false, // 标记是否正在构建快捷键，防止重复执行
         _selectedText: "", // 用于存储当前页面选中的文本
         KEYSETID: "keychanger-keyset", // 动态创建的 <keyset> 元素的 ID
+        commandSandbox: null, // 保存当前配置文件的执行上下文，供快捷键命令复用
+        eventKeyBindings: new Map(), // 捕获阶段键盘事件快捷键
+        activeModal: null, // 当前打开的通用弹窗
 
         /**
          * 初始化事件监听器，用于捕获选中的文本
          */
         addEventListener: function () {
             (gBrowser.mPanelContainer || gBrowser.tabpanels).addEventListener("mouseup", this, false);
+            window.addEventListener("keydown", this, true);
         },
 
         /**
@@ -99,7 +143,7 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (INT
             switch (event.type) {
                 case 'mouseup':
                     // 兼容不同 Firefox 版本获取选中内容的方式
-                    if (content) {
+                    if (typeof content !== "undefined" && content && content.getSelection) {
                         this.setSelectedText(content.getSelection().toString());
                     } else {
                         try {
@@ -109,7 +153,44 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (INT
                         } catch (e) { /* 忽略错误 */ }
                     }
                     break;
+                case 'keydown':
+                    this.handleKeydown(event);
+                    break;
             }
+        },
+
+        /**
+         * 处理捕获阶段的键盘事件快捷键。
+         * @param {KeyboardEvent} event
+         */
+        handleKeydown: function (event) {
+            if (!this.eventKeyBindings.size || !event.isTrusted || event.isComposing || event.keyCode === 229 || this.activeModal) return;
+            if (event.getModifierState && event.getModifierState("AltGraph")) return;
+
+            const shortcutId = this.getKeyboardEventShortcutId(event);
+            const binding = shortcutId && this.eventKeyBindings.get(shortcutId);
+            if (!binding) return;
+
+            // 先阻止 Firefox 的菜单 access key 和后续快捷键处理，再执行用户命令。
+            event.preventDefault();
+            event.stopImmediatePropagation();
+
+            if (binding.commandType === "internal") {
+                const command = this.internalParamsParse(binding.params);
+                if (typeof command === "function") {
+                    command.call(this, event);
+                } else {
+                    this.log("内置命令未找到或不完整:", binding.params);
+                }
+                return;
+            }
+
+            this.executeCommand(
+                binding.commandName,
+                event,
+                binding.commandType,
+                "__keyChangerEventKeys"
+            );
         },
 
         /**
@@ -128,6 +209,158 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (INT
             this._selectedText = text;
         },
 
+        // 兼容旧配置中的拼写错误接口。
+        getSelctionText: function () {
+            return this.getSelectedText();
+        },
+
+        getSelectionText: function () {
+            return this.getSelectedText();
+        },
+
+        /**
+         * 创建一个可复用的快捷键沙箱
+         * @returns {Object}
+         */
+        createSandbox: function () {
+            const sandbox = Cu.Sandbox(window, {
+                sandboxPrototype: window,
+                sameZoneAs: window,
+                freezeBuiltins: false
+            });
+            /* toSource() is not available in sandbox */
+            Cu.evalInSandbox(`
+                Function.prototype.toSource = window.Function.prototype.toSource;
+                Object.defineProperty(Function.prototype, "toSource", { enumerable: false });
+                Object.prototype.toSource = window.Object.prototype.toSource;
+                Object.defineProperty(Object.prototype, "toSource", { enumerable: false });
+                Array.prototype.toSource = window.Array.prototype.toSource;
+                Object.defineProperty(Array.prototype, "toSource", { enumerable: false });
+            `, sandbox);
+            return sandbox;
+        },
+
+        destroySandbox: function (sandbox) {
+            if (!sandbox) return;
+            try {
+                Cu.nukeSandbox(sandbox);
+            } catch (ex) { }
+        },
+
+        replaceCommandSandbox: function (sandbox) {
+            const previousSandbox = this.commandSandbox;
+            this.commandSandbox = sandbox;
+            if (previousSandbox && previousSandbox !== sandbox) {
+                this.destroySandbox(previousSandbox);
+            }
+        },
+
+        /**
+         * 将配置中的按键名称转换为 KeyboardEvent.key 的统一形式。
+         * @param {string} keyName
+         * @returns {string}
+         */
+        normalizeEventKeyName: function (keyName) {
+            const key = String(keyName).trim().toUpperCase();
+            const withoutPrefix = key.startsWith("VK_") ? key.slice(3) : key;
+            return EVENT_KEY_ALIASES[withoutPrefix] || withoutPrefix.replace(/_/g, "");
+        },
+
+        /**
+         * 解析 eventKeys 快捷键，并按当前平台将 accel 转换为实际修饰键。
+         * @param {string} shortcut
+         * @returns {object|null}
+         */
+        parseEventShortcut: function (shortcut) {
+            if (typeof shortcut !== "string" || !shortcut.trim()) return null;
+
+            const modifiers = { accel: false, shift: false, alt: false, meta: false, os: false };
+            let key = null;
+            for (const rawToken of shortcut.toUpperCase().split("+")) {
+                const token = rawToken.trim();
+                switch (token) {
+                    case "CTRL": case "CONTROL": case "ACCEL": modifiers.accel = true; break;
+                    case "SHIFT": modifiers.shift = true; break;
+                    case "ALT": case "OPTION": modifiers.alt = true; break;
+                    case "META": case "COMMAND": modifiers.meta = true; break;
+                    case "OS": case "WIN": case "WINDOWS": case "HYPER": case "SUPER": modifiers.os = true; break;
+                    default: {
+                        const parsedKey = token === "" ? "+" : this.normalizeEventKeyName(token);
+                        if (key && key !== parsedKey) return null;
+                        key = parsedKey;
+                    }
+                }
+            }
+            if (!key) return null;
+
+            const isMac = Services.appinfo.OS === "Darwin";
+            const physicalModifiers = {
+                ctrl: modifiers.accel && !isMac,
+                shift: modifiers.shift,
+                alt: modifiers.alt,
+                meta: modifiers.meta || modifiers.os || (modifiers.accel && isMac)
+            };
+            return {
+                key,
+                id: this.createEventShortcutId(physicalModifiers, key)
+            };
+        },
+
+        createEventShortcutId: function (modifiers, key) {
+            return [
+                modifiers.ctrl ? "1" : "0",
+                modifiers.shift ? "1" : "0",
+                modifiers.alt ? "1" : "0",
+                modifiers.meta ? "1" : "0",
+                key
+            ].join(":");
+        },
+
+        getKeyboardEventShortcutId: function (event) {
+            const key = event.key === " " ? "SPACE" : this.normalizeEventKeyName(event.key || "");
+            if (!key || key === "UNIDENTIFIED" || EVENT_MODIFIER_KEYS.has(key)) return null;
+            return this.createEventShortcutId({
+                ctrl: event.ctrlKey,
+                shift: event.shiftKey,
+                alt: event.altKey,
+                meta: event.metaKey
+            }, key);
+        },
+
+        makeEventKeyBindings: function (eventKeys) {
+            const bindings = new Map();
+            Object.keys(eventKeys).forEach(shortcut => {
+                const parsedShortcut = this.parseEventShortcut(shortcut);
+                if (!parsedShortcut) {
+                    this.log("eventKeys 快捷键格式无效:", shortcut);
+                    return;
+                }
+
+                const command = eventKeys[shortcut];
+                let binding;
+                if (typeof command === "function" || typeof command === "string") {
+                    binding = {
+                        commandName: shortcut,
+                        commandType: typeof command === "function" ? "function" : "script"
+                    };
+                } else if (command && typeof command === "object" && command.oncommand === "internal") {
+                    binding = {
+                        commandType: "internal",
+                        params: Array.isArray(command.params) ? command.params.join(",") : String(command.params || "")
+                    };
+                } else {
+                    this.log("eventKeys 命令格式无效:", shortcut);
+                    return;
+                }
+
+                if (bindings.has(parsedShortcut.id)) {
+                    this.log("eventKeys 快捷键冲突，后者覆盖前者:", shortcut);
+                }
+                bindings.set(parsedShortcut.id, binding);
+            });
+            return bindings;
+        },
+
         /**
          * 创建并应用快捷键集合
          * @param {boolean} isAlert - 是否在完成后弹窗提示
@@ -136,8 +369,8 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (INT
             this.isBuilding = true;
             const s = new Date();
 
-            const keys = this.makeKeys();
-            if (!keys) {
+            const keyConfig = this.makeKeys();
+            if (!keyConfig) {
                 this.isBuilding = false;
                 return this.alert('KeyChanger', '配置文件加载错误。');
             }
@@ -147,7 +380,7 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (INT
 
             // 创建新的 keyset 并插入快捷键
             const keyset = $C(document, "keyset", { id: this.KEYSETID });
-            keyset.appendChild(keys);
+            keyset.appendChild(keyConfig.keyFragment);
 
             // 为确保快捷键优先级，将所有 keyset 重新插入到 DOM 中
             const df = document.createDocumentFragment();
@@ -156,6 +389,9 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (INT
             const insPos = document.getElementById('mainPopupSet');
             insPos.parentNode.insertBefore(keyset, insPos);
             insPos.parentNode.insertBefore(df, insPos); // 将原有的 keyset 插回
+
+            this.eventKeyBindings = keyConfig.eventBindings;
+            this.replaceCommandSandbox(keyConfig.sandbox);
 
             const e = new Date() - s;
             if (isAlert) {
@@ -166,59 +402,75 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (INT
 
         /**
          * 解析配置文件，生成 XUL <key> 元素
-         * @returns {DocumentFragment|null}
+         * @returns {{keyFragment: DocumentFragment, eventBindings: Map, sandbox: object}|null}
          */
         makeKeys: function () {
             const str = loadText(this.FILE);
             if (!str) return null;
 
-            // 在沙箱中执行配置文件，以隔离作用域并获取配置对象
-            const sandbox = new Cu.Sandbox(new XPCNativeWrapper(window));
-            const keys = Cu.evalInSandbox('var keys = {};\n' + str + ';\nkeys;', sandbox);
-            if (!keys) return null;
+            // 在专用沙箱中执行配置文件，保留配置里的辅助函数与共享变量
+            const sandbox = this.createSandbox();
+            try {
+                const keyConfig = Cu.evalInSandbox(
+                    'var keys = this.__keyChangerKeys = {};\n' +
+                    'var eventKeys = this.__keyChangerEventKeys = {};\n' +
+                    str +
+                    ';\n({ keys: this.__keyChangerKeys, eventKeys: this.__keyChangerEventKeys });',
+                    sandbox
+                );
+                if (!keyConfig || !keyConfig.keys || !keyConfig.eventKeys) {
+                    this.destroySandbox(sandbox);
+                    return null;
+                }
 
-            const dFrag = document.createDocumentFragment();
+                const keys = keyConfig.keys;
+                const eventBindings = this.makeEventKeyBindings(keyConfig.eventKeys);
+                const dFrag = document.createDocumentFragment();
 
-            Object.keys(keys).forEach(n => {
-                const keyString = n.toUpperCase().split("+");
-                let modifiers = "", key, keycode;
-
-                // 解析修饰键和主键
-                keyString.forEach(k => {
-                    switch (k) {
-                        case "CTRL": case "CONTROL": case "ACCEL": modifiers += "accel,"; break;
-                        case "SHIFT": modifiers += "shift,"; break;
-                        case "ALT": case "OPTION": modifiers += "alt,"; break;
-                        case "META": case "COMMAND": modifiers += "meta,"; break;
-                        case "OS": case "WIN": case "WINDOWS": case "HYPER": case "SUPER": modifiers += "os,"; break;
-                        case "": key = "+"; break; // 处理 "++" 这种情况
-                        // 特殊按键名转换为 Keycode
-                        case "BACKSPACE": case "BKSP": case "BS": keycode = "VK_BACK"; break;
-                        case "RET": case "ENTER": keycode = "VK_RETURN"; break;
-                        case "ESC": keycode = "VK_ESCAPE"; break;
-                        case "PAGEUP": case "PAGE UP": case "PGUP": case "PUP": keycode = "VK_PAGE_UP"; break;
-                        case "PAGEDOWN": case "PAGE DOWN": case "PGDN": case "PDN": keycode = "VK_PAGE_DOWN"; break;
-                        case "TOP": keycode = "VK_UP"; break;
-
-                        case "BOTTOM": keycode = "VK_DOWN"; break;
-                        case "INS": keycode = "VK_INSERT"; break;
-                        case "DEL": keycode = "VK_DELETE"; break;
-                        default:
-                            if (k.length === 1) key = k; // 单字符按键
-                            else if (!k.startsWith("VK_")) keycode = "VK_" + k; // 非 VK_ 前缀的转为 Keycode
-                            else keycode = k; // 已经是 Keycode
-                            break;
+                Object.keys(keys).forEach(n => {
+                    const parsedShortcut = this.parseEventShortcut(n);
+                    if (parsedShortcut && eventBindings.has(parsedShortcut.id)) {
+                        this.log("eventKeys 优先于 keys，已忽略 Keyset 绑定:", n);
+                        return;
                     }
-                });
+                    const keyString = n.toUpperCase().split("+");
+                    let modifiers = "", key, keycode;
 
-                const elem = document.createXULElement('key');
-                if (modifiers) elem.setAttribute('modifiers', modifiers.slice(0, -1));
-                if (key) elem.setAttribute('key', key);
-                else if (keycode) elem.setAttribute('keycode', keycode);
+                    // 解析修饰键和主键
+                    keyString.forEach(k => {
+                        switch (k) {
+                            case "CTRL": case "CONTROL": case "ACCEL": modifiers += "accel,"; break;
+                            case "SHIFT": modifiers += "shift,"; break;
+                            case "ALT": case "OPTION": modifiers += "alt,"; break;
+                            case "META": case "COMMAND": modifiers += "meta,"; break;
+                            case "OS": case "WIN": case "WINDOWS": case "HYPER": case "SUPER": modifiers += "os,"; break;
+                            case "": key = "+"; break; // 处理 "++" 这种情况
+                            // 特殊按键名转换为 Keycode
+                            case "BACKSPACE": case "BKSP": case "BS": keycode = "VK_BACK"; break;
+                            case "RET": case "ENTER": keycode = "VK_RETURN"; break;
+                            case "ESC": keycode = "VK_ESCAPE"; break;
+                            case "PAGEUP": case "PAGE UP": case "PGUP": case "PUP": keycode = "VK_PAGE_UP"; break;
+                            case "PAGEDOWN": case "PAGE DOWN": case "PGDN": case "PDN": keycode = "VK_PAGE_DOWN"; break;
+                            case "TOP": keycode = "VK_UP"; break;
 
-                const cmd = keys[n];
-                switch (typeof cmd) {
-                    case 'object': // 处理对象形式的命令，通常用于内置命令
+                            case "BOTTOM": keycode = "VK_DOWN"; break;
+                            case "INS": keycode = "VK_INSERT"; break;
+                            case "DEL": keycode = "VK_DELETE"; break;
+                            default:
+                                if (k.length === 1) key = k; // 单字符按键
+                                else if (!k.startsWith("VK_")) keycode = "VK_" + k; // 非 VK_ 前缀的转为 Keycode
+                                else keycode = k; // 已经是 Keycode
+                                break;
+                        }
+                    });
+
+                    const elem = document.createXULElement('key');
+                    if (modifiers) elem.setAttribute('modifiers', modifiers.slice(0, -1));
+                    if (key) elem.setAttribute('key', key);
+                    else if (keycode) elem.setAttribute('keycode', keycode);
+
+                    const cmd = keys[n];
+                    if (cmd && typeof cmd === 'object') { // 处理对象形式的命令，通常用于内置命令
                         Object.keys(cmd).forEach(function (a) {
                             if (a === 'oncommand' && cmd[a] === "internal") {
                                 elem.addEventListener('command', (event) => KeyChanger.internalCommand(event));
@@ -227,26 +479,40 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (INT
                                 elem.setAttribute(a, cmd[a]);
                             }
                         });
-                        break;
-                    default: // 处理函数或字符串形式的命令
-                        // 安全提示: 下方的 eval 会执行配置文件中定义的代码。请确保配置文件来源可靠。
-                        // 这是脚本的核心功能，允许用户高度自定义快捷键行为。
-                        elem.dataset.oncommand = typeof cmd === "function" ? cmd.toString() : cmd;
+                    } else { // 处理函数或字符串形式的命令
+                        // 命令按名称回查到当前配置沙箱中执行，避免丢失 helper 和共享变量。
+                        elem.dataset.commandType = typeof cmd === "function" ? "function" : "script";
+                        elem.dataset.commandName = n;
                         elem.addEventListener('command', (event) => {
                             // event.target 在某些情况下可能为 undefined，使用 event.currentTarget 更稳定
                             const commandTarget = event.currentTarget || event.target;
-                            Cu.evalInSandbox('(' + commandTarget.dataset.oncommand + ')(window, event)', KeyChanger.sb);
+                            KeyChanger.executeCommand(
+                                commandTarget.dataset.commandName,
+                                event,
+                                commandTarget.dataset.commandType
+                            );
                         });
-                }
-                dFrag.appendChild(elem);
-            });
-            return dFrag;
+                    }
+                    dFrag.appendChild(elem);
+                });
+                return {
+                    keyFragment: dFrag,
+                    eventBindings,
+                    sandbox
+                };
+            } catch (e) {
+                this.destroySandbox(sandbox);
+                this.log("快捷键配置解析失败:", e);
+                return null;
+            }
         },
 
         /**
          * 在工具菜单中创建脚本控制菜单项
          */
         createMenuitem: function () {
+            if (document.getElementById('toolsbar_KeyChanger_rebuild')) return;
+
             const menuitem = $C(document, 'menuitem', {
                 id: 'toolsbar_KeyChanger_rebuild',
                 label: 'KeyChanger',
@@ -275,7 +541,13 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (INT
          */
         internalCommand: function (event) {
             const commandTarget = event.currentTarget || event.target;
-            const params = commandTarget.getAttribute('params');
+            const params = commandTarget && commandTarget.getAttribute
+                ? commandTarget.getAttribute('params')
+                : "";
+            if (!params) {
+                this.log("内置命令参数为空");
+                return;
+            }
             const cmd = this.internalParamsParse(params);
             if (typeof cmd === "function") {
                 cmd.call(this, event);
@@ -290,16 +562,70 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (INT
          * @returns {Function|string}
          */
         internalParamsParse: function (params) {
-            const args = params.split(',');
+            if (!params || typeof params !== "string") {
+                return "";
+            }
+
+            const args = params.split(',').map(s => s.trim()).filter(Boolean);
+            if (!args.length) {
+                return "";
+            }
+
             let cmd = INTERNAL_MAP;
             for (let i = 0; i < args.length; i++) {
-                if (cmd.hasOwnProperty(args[i])) {
+                if (cmd && Object.prototype.hasOwnProperty.call(cmd, args[i])) {
                     cmd = cmd[args[i]];
                 } else {
                     return "";
                 }
             }
             return cmd;
+        },
+
+        /**
+         * 执行配置文件中定义的快捷键命令
+         * 函数命令按 this === window、首参为 event 的约定执行；
+         * 字符串命令作为脚本执行，并显式暴露 event 全局变量。
+         * @param {string} commandName
+         * @param {Event} event
+         * @param {string} commandType
+         * @param {string} commandCollection
+         */
+        executeCommand: function (commandName, event, commandType = "script", commandCollection = "__keyChangerKeys") {
+            if (!commandName) {
+                this.log("快捷键命令为空");
+                return;
+            }
+
+            const sandbox = this.commandSandbox;
+            if (!sandbox) {
+                this.log("快捷键配置沙箱尚未初始化");
+                return;
+            }
+
+            const commandKey = JSON.stringify(commandName);
+            const commands = commandCollection === "__keyChangerEventKeys"
+                ? "__keyChangerEventKeys"
+                : "__keyChangerKeys";
+            sandbox.event = event;
+            try {
+                if (commandType === "function") {
+                    Cu.evalInSandbox(`this.${commands}[${commandKey}].call(window, event);`, sandbox);
+                } else {
+                    const scriptCode = sandbox[commands]?.[commandName];
+                    if (typeof scriptCode === "string") {
+                        Cu.evalInSandbox(scriptCode, sandbox);
+                    }
+                }
+            } catch (e) {
+                this.log("快捷键命令执行失败:", e);
+            } finally {
+                try {
+                    delete sandbox.event;
+                } catch (ex) {
+                    sandbox.event = undefined;
+                }
+            }
         },
 
         /**
@@ -311,15 +637,24 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (INT
          * @param {*} aReferrerInfo - 引用信息
          */
         openCommand: function (url, aWhere, aAllowThirdPartyFixup = {}, aPostData, aReferrerInfo) {
+            if (!url || typeof url !== "string") {
+                this.log("openCommand 缺少有效 URL");
+                return;
+            }
+
             const isJavaScriptURL = url.startsWith("javascript:");
             const isWebURL = /^(f|ht)tps?:/.test(url);
             const where = aWhere || 'tab';
 
-            const fixup = { ...aAllowThirdPartyFixup };
+            const fixup = aAllowThirdPartyFixup && typeof aAllowThirdPartyFixup === "object"
+                ? { ...aAllowThirdPartyFixup }
+                : {};
 
             // 如果是网页且未指定容器，则继承当前标签的容器
             if (!fixup.userContextId && isWebURL) {
-                fixup.userContextId = gBrowser.contentPrincipal.userContextId || gBrowser.selectedBrowser.getAttribute("userContextId") || null;
+                fixup.userContextId = gBrowser.selectedBrowser.contentPrincipal.userContextId
+                    || gBrowser.selectedBrowser.getAttribute("userContextId")
+                    || null;
             }
 
             if (aPostData) fixup.postData = aPostData;
@@ -345,14 +680,20 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (INT
                     private: PrivateBrowsingUtils.isWindowPrivate(window),
                     userContextId: fixup.userContextId,
                 });
-            } else if (where) {
-                _openTrustedLinkIn(url, where, fixup);
-            } else {
-                // 默认情况
-                openUILink(url, {}, {
-                    triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal()
-                });
+                return;
             }
+
+            _openTrustedLinkIn(url, where, fixup);
+        },
+
+        /**
+         * 兼容旧配置中对 loadURI 的调用
+         * @param {string} url
+         * @param {string} where
+         * @param {object} params
+         */
+        loadURI: function (url, where = "current", params = {}) {
+            this.openCommand(url, where, params);
         },
 
         /**
@@ -371,7 +712,7 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (INT
             } catch (e) { }
 
             if (!editor || !editor.exists()) {
-                if (useScraptchpad && this.appVersion <= 72) {
+                if (useScratchpad && this.appVersion <= 72) {
                     // 旧版 Firefox 可回退到代码片段速记器
                     this.openScriptInScratchpad(window, aFile);
                     return;
@@ -439,7 +780,15 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (INT
             const file = Cc['@mozilla.org/file/local;1'].createInstance(Ci.nsIFile);
             const process = Cc['@mozilla.org/process/util;1'].createInstance(Ci.nsIProcess);
             try {
-                const args = (typeof arg === 'string') ? arg.split(/\s+/) : [arg];
+                let args = [];
+                if (typeof arg === 'string') {
+                    const trimmedArg = arg.trim();
+                    args = trimmedArg ? trimmedArg.split(/\s+/) : [];
+                } else if (Array.isArray(arg)) {
+                    args = arg.map(v => String(v));
+                } else if (arg !== undefined && arg !== null) {
+                    args = [String(arg)];
+                }
                 file.initWithPath(path);
                 process.init(file);
                 process.run(false, args, args.length);
@@ -448,27 +797,338 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (INT
             }
         },
 
-        /**
-         * 显示桌面通知
-         * @param {string} aMsg - 消息内容
-         * @param {string} aTitle - 消息标题
-         * @param {Function} aCallback - 点击消息后的回调函数
-         */
-        alert: function (aMsg, aTitle, aCallback) {
-            const callback = aCallback ? {
-                observe: function (subject, topic, data) {
-                    if ("alertclickcallback" === topic) {
-                        aCallback.call(null);
-                    }
-                }
-            } : null;
-            const alertsService = Cc["@mozilla.org/alerts-service;1"].getService(Ci.nsIAlertsService);
-            alertsService.showAlertNotification(
-                "chrome://global/skin/icons/information-32.png", aTitle || "KeyChanger",
-                aMsg + "", !!callback, "", callback
-            );
+        closeModal: function () {
+            const modal = this.activeModal;
+            if (!modal) return;
+            this.activeModal = null;
+            try {
+                modal.close();
+            } catch (e) {
+                this.log("关闭弹窗失败:", e);
+            }
         },
 
+        /**
+         * 显示一个可复用的通用弹窗壳
+         * @param {object} options
+         * @returns {object|null}
+         */
+        showModal: function (options = {}) {
+            const modalOptions = options && typeof options === "object" ? options : {};
+            const modalWindow = modalOptions.window || window;
+            const doc = modalWindow?.document;
+            if (!doc || !doc.documentElement) {
+                this.log("showModal 缺少可用窗口");
+                return null;
+            }
+
+            this.closeModal();
+
+            const width = typeof modalOptions.width === "number"
+                ? `${modalOptions.width}px`
+                : (modalOptions.width || "420px");
+            const applyStyles = (node, styles) => {
+                if (styles) {
+                    Object.assign(node.style, styles);
+                }
+                return node;
+            };
+            const createElement = (tag, styles, props) => {
+                const node = doc.createElement(tag);
+                applyStyles(node, styles);
+                if (props) {
+                    for (const [key, value] of Object.entries(props)) {
+                        if (key === "dataset" && value && typeof value === "object") {
+                            Object.assign(node.dataset, value);
+                        } else if (key === "attributes" && value && typeof value === "object") {
+                            for (const [attr, attrValue] of Object.entries(value)) {
+                                node.setAttribute(attr, attrValue);
+                            }
+                        } else if (key === "textContent") {
+                            node.textContent = value;
+                        } else {
+                            node[key] = value;
+                        }
+                    }
+                }
+                return node;
+            };
+
+            const overlay = createElement("div", {
+                position: "fixed",
+                inset: "0",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                padding: "16px",
+                background: "rgba(15, 23, 42, 0.42)",
+                zIndex: "2147483647",
+                fontFamily: "\"Segoe UI\", \"Microsoft YaHei UI\", sans-serif"
+            }, {
+                id: modalOptions.id || "keychanger-modal"
+            });
+            const panel = createElement("div", {
+                width,
+                maxWidth: "calc(100vw - 32px)",
+                background: "#ffffff",
+                border: "1px solid #d8dee9",
+                borderRadius: "12px",
+                boxShadow: "0 18px 40px rgba(15, 23, 42, 0.18)",
+                color: "#1f2937",
+                overflow: "hidden"
+            });
+            const header = createElement("div", {
+                padding: "16px 18px 0"
+            });
+            const title = createElement("div", {
+                fontSize: "18px",
+                fontWeight: "700",
+                lineHeight: "1.4"
+            }, {
+                textContent: modalOptions.title || "KeyChanger"
+            });
+            const subtitle = createElement("div", {
+                marginTop: "6px",
+                fontSize: "12px",
+                lineHeight: "1.5",
+                color: "#6b7280",
+                display: modalOptions.subtitle ? "" : "none"
+            }, {
+                textContent: modalOptions.subtitle || ""
+            });
+            const body = createElement("div", {
+                padding: "16px 18px",
+                display: "flex",
+                flexDirection: "column",
+                gap: "12px"
+            });
+            const actions = createElement("div", {
+                display: "flex",
+                justifyContent: "flex-end",
+                gap: "10px",
+                padding: "0 18px 18px"
+            });
+            const cancelButton = createElement("button", {
+                padding: "8px 14px",
+                borderRadius: "10px",
+                border: "1px solid #d1d5db",
+                background: "#ffffff",
+                color: "#374151",
+                cursor: "pointer",
+                fontSize: "13px"
+            }, {
+                type: "button",
+                textContent: modalOptions.cancelText || "取消"
+            });
+            const confirmButton = createElement("button", {
+                padding: "8px 14px",
+                borderRadius: "10px",
+                border: "none",
+                background: "#2563eb",
+                color: "#ffffff",
+                cursor: "pointer",
+                fontSize: "13px",
+                fontWeight: "600"
+            }, {
+                type: "button",
+                textContent: modalOptions.confirmText || "确定"
+            });
+
+            let isClosed = false;
+            const close = () => {
+                if (isClosed) return;
+                isClosed = true;
+                overlay.removeEventListener("click", onOverlayClick);
+                doc.removeEventListener("keydown", onKeyDown, true);
+                overlay.remove();
+                if (this.activeModal?.overlay === overlay) {
+                    this.activeModal = null;
+                }
+            };
+            const api = {
+                window: modalWindow,
+                document: doc,
+                overlay,
+                panel,
+                body,
+                confirmButton,
+                cancelButton,
+                close: () => close(),
+                submit: () => handleConfirm(),
+                createElement,
+                setStyles: applyStyles
+            };
+            const finishConfirm = (result) => {
+                if (result === false) {
+                    return false;
+                }
+                close();
+                return true;
+            };
+            const handleConfirm = () => {
+                try {
+                    if (typeof modalOptions.onConfirm !== "function") {
+                        close();
+                        return;
+                    }
+                    const result = modalOptions.onConfirm(api);
+                    if (result && typeof result.then === "function") {
+                        result.then(finishConfirm).catch((e) => {
+                            this.log("弹窗确认失败:", e);
+                        });
+                        return;
+                    }
+                    finishConfirm(result);
+                } catch (e) {
+                    this.log("弹窗确认失败:", e);
+                }
+            };
+            const onOverlayClick = (event) => {
+                if (event.target === overlay) {
+                    close();
+                }
+            };
+            const onKeyDown = (event) => {
+                if (isClosed) return;
+                if (event.key === "Escape") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    close();
+                }
+            };
+
+            try {
+                if (typeof modalOptions.buildBody === "function") {
+                    modalOptions.buildBody(body, api);
+                }
+            } catch (e) {
+                this.log("构建弹窗内容失败:", e);
+                return null;
+            }
+
+            cancelButton.addEventListener("click", () => close());
+            confirmButton.addEventListener("click", () => handleConfirm());
+            overlay.addEventListener("click", onOverlayClick);
+            doc.addEventListener("keydown", onKeyDown, true);
+
+            header.appendChild(title);
+            header.appendChild(subtitle);
+            actions.appendChild(cancelButton);
+            actions.appendChild(confirmButton);
+            panel.appendChild(header);
+            panel.appendChild(body);
+            panel.appendChild(actions);
+            overlay.appendChild(panel);
+            doc.documentElement.appendChild(overlay);
+
+            this.activeModal = {
+                window: modalWindow,
+                overlay,
+                close
+            };
+
+            if (typeof modalOptions.onMount === "function") {
+                modalWindow.setTimeout(() => {
+                    if (!isClosed) {
+                        try {
+                            modalOptions.onMount(api);
+                        } catch (e) {
+                            this.log("弹窗挂载回调失败:", e);
+                        }
+                    }
+                }, 0);
+            }
+
+            return api;
+        },
+
+        /**
+         * 显示桌面通知
+         *
+         * 【兼容两种调用方式】
+         *
+         * 1️⃣ 旧用法（保持不变）：
+         * alert(aMsg, aTitle, aCallback)
+         *
+         * @param {string} aMsg
+         *        消息内容
+         * @param {string} [aTitle]
+         *        消息标题
+         * @param {Function} [aCallback]
+         *        点击消息后的回调函数
+         *
+         * 2️⃣ 新用法（Object 参数）：
+         * alert(aAlertObject, aCallback)
+         *
+         * @param {Object} aAlertObject
+         *        通知配置对象
+         * @param {string} [aAlertObject.title]
+         *        消息标题（默认："KeyChanger"）
+         * @param {string} aAlertObject.text
+         *        消息内容
+         * @param {boolean} [aAlertObject.textClickable]
+         *        消息内容是否可点击（默认：false）
+         * @param {string} [aAlertObject.imageURL]
+         *        通知图标 URL
+         * @param {Function} [aCallback]
+         *        点击消息后的回调函数
+         */
+        alert: function (aMsg, aTitle, aCallback) {
+            let alertOptions = {};
+            let callback = null;
+
+            // === 新模式：alert(aAlertObject, aCallback)
+            if (typeof aMsg === 'object' && aMsg !== null) {
+                alertOptions = {
+                    title: aMsg.title || "KeyChanger",
+                    text: aMsg.text + "",
+                    textClickable: !!aMsg.textClickable,
+                    imageURL: aMsg.imageURL || AlertImage,
+                };
+                callback = aTitle; // 第二个参数是 callback
+            }
+            // === 旧模式：alert(aMsg, aTitle, aCallback)
+            else {
+                alertOptions = {
+                    title: aTitle || "KeyChanger",
+                    text: aMsg + "",
+                    textClickable: !!aCallback,
+                    imageURL: AlertImage,
+                };
+                callback = aCallback;
+            }
+
+            const callbackObject = callback
+                ? {
+                    observe: function (subject, topic, data) {
+                        if (topic === "alertclickcallback") {
+                            callback.call(null);
+                        }
+                    },
+                }
+                : null;
+
+            const alertsService = Cc["@mozilla.org/alerts-service;1"]
+                .getService(Ci.nsIAlertsService);
+
+            if (versionGE("147a1")) {
+                let alert = new AlertNotification({
+                    imageURL: alertOptions.imageURL,
+                    title: alertOptions.title,
+                    text: alertOptions.text,
+                    textClickable: alertOptions.textClickable,
+                });
+
+                alertsService.showAlert(
+                    alert,
+                    callbackObject && callbackObject.observe
+                        ? callbackObject.observe
+                        : null
+                );
+            } else {
+                this.log("alertsService.showAlert 不可用:", alertOptions.title, alertOptions.text);
+            }
+        },
         /**
          * 在浏览器控制台输出日志
          * @param {...any} args - 要输出的内容
@@ -483,19 +1143,7 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (INT
         init: function () {
             let sb = window.userChrome_js?.sb;
             if (!sb) {
-                sb = Cu.Sandbox(window, {
-                    sandboxPrototype: window,
-                    sameZoneAs: window,
-                });
-                /* toSource() is not available in sandbox */
-                Cu.evalInSandbox(`
-                    Function.prototype.toSource = window.Function.prototype.toSource;
-                    Object.defineProperty(Function.prototype, "toSource", {enumerable : false})
-                    Object.prototype.toSource = window.Object.prototype.toSource;
-                    Object.defineProperty(Object.prototype, "toSource", {enumerable : false})
-                    Array.prototype.toSource = window.Array.prototype.toSource;
-                    Object.defineProperty(Array.prototype, "toSource", {enumerable : false})
-                `, sb);
+                sb = this.createSandbox();
                 window.addEventListener("unload", () => {
                     setTimeout(() => {
                         Cu.nukeSandbox(sb);
@@ -503,6 +1151,14 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (INT
                 }, { once: true });
             }
             this.sb = sb;
+            window.addEventListener("unload", () => {
+                this.closeModal();
+                window.removeEventListener("keydown", this, true);
+                this.eventKeyBindings.clear();
+                const sandbox = this.commandSandbox;
+                this.commandSandbox = null;
+                this.destroySandbox(sandbox);
+            }, { once: true });
             this.createMenuitem();
             this.makeKeyset();
             this.addEventListener();
@@ -545,19 +1201,26 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (INT
     function loadText (aFile) {
         if (!aFile.exists()) return "";
         const fstream = Cc["@mozilla.org/network/file-input-stream;1"].createInstance(Ci.nsIFileInputStream);
-        const sstream = Cc["@mozilla.org/scriptableinputstream;1"].createInstance(Ci.nsIScriptableInputStream);
-        fstream.init(aFile, -1, 0, 0);
-        sstream.init(fstream);
-
-        let data = sstream.read(sstream.available());
+        const cstream = Cc["@mozilla.org/intl/converter-input-stream;1"].createInstance(Ci.nsIConverterInputStream);
+        let data = "";
         try {
-            // 尝试将数据从 UTF-8 字节流解码为 JS 字符串
-            data = decodeURIComponent(escape(data));
+            fstream.init(aFile, -1, 0, 0);
+            cstream.init(fstream, "UTF-8", 0, Ci.nsIConverterInputStream.DEFAULT_REPLACEMENT_CHARACTER);
+
+            const str = {};
+            while (cstream.readString(0xffffffff, str) !== 0) {
+                data += str.value;
+            }
         } catch (e) {
-            console.error("KeyChanger: loadText 解码失败", e);
+            Services.console.logStringMessage("[KeyChanger] loadText 解码失败: " + e);
+        } finally {
+            try {
+                cstream.close();
+            } catch (ex) {}
+            try {
+                fstream.close();
+            } catch (ex) {}
         }
-        sstream.close();
-        fstream.close();
         return data;
     }
 

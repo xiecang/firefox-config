@@ -1,7 +1,11 @@
+// ==UserScript==
 // @name           Tab Tool
-// @version        0.0.1
+// @version        0.2.0
 // @author         xiecang
-// @homepage       https://github.com/xiecang/firefox-config
+// @homepageURL    https://github.com/xiecang/firefox-config
+// @include        main
+// @compatibility  Firefox 152
+// @note           2026-12-06 补齐 UserScript 头，修复双击关闭重复调用 removeTab、改用 BrowserUtils.whereToOpenLink、用捕获监听替代 setTimeout/removeAttribute('oncommand') 并补齐 unload 清理
 // @long-description
 // @description
 /*
@@ -9,56 +13,75 @@
 在新标签页查看图片
 标签栏鼠标滚轮切换标签页
 */
-// @downloadURL    https://cdn.jsdelivr.net/gh/xiecang/firefox-config@master/JS/tabTool.uc.js
-// @updateURL      https://cdn.jsdelivr.net/gh/xiecang/firefox-config@master/JS/tabTool.uc.js
+// @downloadURL    https://cdn.jsdelivr.net/gh/xiecang/firefox-config@master/chrome/JS/tabTool.uc.js
+// @updateURL      https://cdn.jsdelivr.net/gh/xiecang/firefox-config@master/chrome/JS/tabTool.uc.js
 // ==/UserScript==
 
-class TabTool {
-    constructor() {
-        // 双击标签页关闭标签页
-        this.doubleClickCloseTab()
-        // 在新标签页查看图片
-        this.newTabViewImage()
+(function () {
+    "use strict";
 
-        // 自动切换到鼠标移动到的标签页
-        // this.autoSwitchTabWhenMouseHover()
+    class TabTool {
+        constructor() {
+            this._cleanups = [];
 
-        // 标签栏鼠标滚轮切换标签页
-        this.mouseScrollTab()
-    }
+            this.doubleClickCloseTab();
+            this.newTabViewImage();
+            this.mouseScrollTab();
 
-    doubleClickCloseTab() {
-        gBrowser.tabContainer.addEventListener("dblclick",
-            function (event) {
-                if (event.button == 0 && !event.ctrlKey) {
-                    const tab = event.target.closest('.tabbrowser-tab');
-                    if (!tab) return;
-                    gBrowser.removeTab(tab);
-                    gBrowser.removeTab(tab, {animate: true});
-                }
-            },
-            false
-        );
-    }
-
-    newTabViewImage() {
-        if (location.href != 'chrome://browser/content/browser.xhtml') {
-            return
+            const onUnload = () => this.destroy();
+            window.addEventListener("unload", onUnload, { once: true });
+            this._cleanups.push(() => window.removeEventListener("unload", onUnload));
         }
-        setTimeout(function () {
-            const viewImage = document.getElementById('context-viewimage');
+
+        _listen(target, type, handler, options = false) {
+            if (!target || typeof target.addEventListener !== "function") return;
+            target.addEventListener(type, handler, options);
+            this._cleanups.push(() => target.removeEventListener(type, handler, options));
+        }
+
+        destroy() {
+            while (this._cleanups.length > 0) {
+                try {
+                    this._cleanups.pop()();
+                } catch (ex) {}
+            }
+        }
+
+        // 双击标签页关闭标签页
+        doubleClickCloseTab() {
+            if (!gBrowser?.tabContainer) return;
+            this._listen(gBrowser.tabContainer, "dblclick", (event) => {
+                if (event.button === 0 && !event.ctrlKey) {
+                    const tab = event.target.closest(".tabbrowser-tab");
+                    if (!tab) return;
+                    gBrowser.removeTab(tab, { animate: true });
+                }
+            }, false);
+        }
+
+        // 在新标签页查看图片（捕获阶段拦截，避免 Firefox 135+ 移除内联 oncommand 后重复触发）
+        newTabViewImage() {
+            if (location.href !== "chrome://browser/content/browser.xhtml") return;
+            const viewImage = document.getElementById("context-viewimage");
             if (!viewImage) return;
-            viewImage.removeAttribute('oncommand');
-            viewImage.addEventListener('command', function (e) {
-                let where = whereToOpenLink(e, false, false);
-                if (where == "current") {
+
+            this._listen(viewImage, "command", (e) => {
+                if (typeof gContextMenu === "undefined" || !gContextMenu) return;
+                e.preventDefault();
+                e.stopImmediatePropagation();
+
+                const whereFn = window.BrowserUtils?.whereToOpenLink || window.whereToOpenLink;
+                let where = typeof whereFn === "function" ? whereFn(e, false, false) : "tab";
+                if (where === "current") {
                     where = "tab";
                 }
-                let referrerInfo = gContextMenu.contentData.referrerInfo;
-                let systemPrincipal = Services.scriptSecurityManager.getSystemPrincipal();
+                const referrerInfo = gContextMenu.contentData?.referrerInfo;
+                const systemPrincipal = Services.scriptSecurityManager.getSystemPrincipal();
+                const openFn = typeof openLinkIn === "function" ? openLinkIn : openTrustedLinkIn;
+
                 if (gContextMenu.onCanvas) {
-                    gContextMenu._canvasToBlobURL(gContextMenu.targetIdentifier).then(function (blobURL) {
-                        openLinkIn(blobURL, where, {
+                    gContextMenu._canvasToBlobURL(gContextMenu.targetIdentifier).then((blobURL) => {
+                        openFn(blobURL, where, {
                             referrerInfo,
                             triggeringPrincipal: systemPrincipal,
                             inBackground: e.button !== 0
@@ -70,9 +93,7 @@ class TabTool {
                         gContextMenu.principal,
                         Ci.nsIScriptSecurityManager.DISALLOW_SCRIPT
                     );
-
-                    // Default to opening in a new tab.
-                    openLinkIn(gContextMenu.mediaURL, where, {
+                    openFn(gContextMenu.mediaURL, where, {
                         referrerInfo,
                         forceAllowDataURI: true,
                         triggeringPrincipal: gContextMenu.principal,
@@ -80,45 +101,39 @@ class TabTool {
                         inBackground: e.button !== 0
                     });
                 }
-            });
-        }, 1000);
-    }
-
-    selectedTabOnMouseover(timeout) {
-        let g = gBrowser
-        let w = window
-
-        g.tabContainer.addEventListener('mouseover', e => {
-            const tab = e.target.closest('.tabbrowser-tab');
-            if (!tab) return;
-            timeout = setTimeout(() => g.selectedTab = tab, 150);
-        }, false);
-        g.tabContainer.addEventListener('mouseout', () => clearTimeout(timeout), false);
-    }
-
-    mouseScrollTab() {
-        if (!location.href.startsWith('chrome://browser/content/browser.x')) {
-            return;
+            }, true);
         }
-        const scrollRight = true;
-        const wrap = true;
-        gBrowser.tabContainer.addEventListener("wheel", function(event) {
-            let dir = (scrollRight ? 1 : -1) * Math.sign(event.deltaY);
-            setTimeout(function() {
-                gBrowser.tabContainer.advanceSelectedTab(dir, wrap);
-            }, 0);
-        }, true);
-    }
-}
 
-if (gBrowserInit.delayedStartupFinished) {
-    window.xcTabTools = new TabTool();
-} else {
-    let delayedListener = (subject, topic) => {
-        if (topic == "browser-delayed-startup-finished" && subject == window) {
-            Services.obs.removeObserver(delayedListener, topic);
-            window.xcTabTools = new TabTool();
+        // 标签栏鼠标滚轮切换标签页
+        mouseScrollTab() {
+            if (!location.href.startsWith("chrome://browser/content/browser.x")) return;
+            if (!gBrowser?.tabContainer) return;
+            const scrollRight = true;
+            const wrap = true;
+            this._listen(gBrowser.tabContainer, "wheel", (event) => {
+                if (!event.deltaY) return;
+                const dir = (scrollRight ? 1 : -1) * Math.sign(event.deltaY);
+                setTimeout(() => {
+                    gBrowser.tabContainer.advanceSelectedTab(dir, wrap);
+                }, 0);
+            }, true);
         }
-    };
-    Services.obs.addObserver(delayedListener, "browser-delayed-startup-finished");
-}
+    }
+
+    function boot() {
+        window.xcTabTools?.destroy?.();
+        window.xcTabTools = new TabTool();
+    }
+
+    if (typeof gBrowserInit !== "undefined" && gBrowserInit.delayedStartupFinished) {
+        boot();
+    } else {
+        const delayedListener = (subject, topic) => {
+            if (topic === "browser-delayed-startup-finished" && subject === window) {
+                Services.obs.removeObserver(delayedListener, topic);
+                boot();
+            }
+        };
+        Services.obs.addObserver(delayedListener, "browser-delayed-startup-finished");
+    }
+})();

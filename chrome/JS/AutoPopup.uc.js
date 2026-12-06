@@ -1,7 +1,10 @@
-// @name			AutoPopup
-// @description		自动弹出菜单
-// @charset       	UTF-8
-// @include			main
+// ==UserScript==
+// @name            AutoPopup
+// @description     自动弹出菜单
+// @charset         UTF-8
+// @include         main
+// @compatibility   Firefox 140
+// @note            2026-12-06 补齐 UserScript 头并适配 SidebarController
 // ==/UserScript==
 
     (function() {
@@ -251,7 +254,7 @@
             } else if (overElt.id == 'sidebar-switcher-target') {
                 PopElt = document.getElementById('sidebarMenu-popup');
                 if (!overElt.classList.contains('active'))
-                    SidebarUI.toggleSwitcherPanel();
+                    (window.SidebarController || window.SidebarUI)?.toggleSwitcherPanel?.();
             } else if (IsUrlbarDropmarker(overElt)) {
                 PopElt = gURLBar.panel;
                 if (!gURLBar.textbox.hasAttribute('open'))

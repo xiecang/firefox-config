@@ -1,13 +1,19 @@
 // ==UserScript==
 // @name            BMMultiColumn.uc.js
 // @description     书签菜单自动分列显示（先上下后左右）
+// @icon           data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iIzAwMCIgZD0iTTUgMmgxMGEyIDIgMCAwIDEgMiAydjE2bC03LTMtNyAzVjRhMiAyIDAgMCAxIDItMnptMCAydjEwLjlsNS0yLjE1IDUgMi4xNVY0SDV6Ii8+PHBhdGggZmlsbD0iIzAwMCIgZD0iTTE4IDVoMnYxNGgtMnoiLz48L3N2Zz4=
 // @author          Ryan, ding
 // @include         main
 // @charset         UTF-8
-// @version         2025.03.27
+// @version         2026.04.10
+// @compatibility   Firefox 133
 // @async
-// @shutdown        window.BMMultiColumn.destroy();
+// @shutdown        window.BMMultiColumn?.destroy?.();
 // @homepageURL     https://github.com/benzBrake/FirefoxCustomize/blob/master/userChromeJS
+// @note            2026.08.10 修复 Loader 热重载时重复 destroy，并避免多窗口提前注销共享样式和延迟清理污染新实例
+// @note            2026.04.09 兼容新版 Firefox 书签菜单宽度规则，修复多列书签标题被撑宽后显示不全
+// @note            2025.07.03 修复书签工具栏溢出菜单显示不全 #50
+// @note            2025.05.13 优化横向滚动，感谢 ylcs006
 // @note            2025.03.27 修复 Height Width 弄混导致宽度异常，支持纵向滚轮
 // @note            2025.02.19 fx133
 // @note            2024.10.18 fx131
@@ -23,12 +29,50 @@
 // @ignorecache
 // ==/UserScript==
 location.href.startsWith("chrome://browser/content/browser.x") && (function (css) {
-    if (window.BMMultiColumn) {
-        window.BMMultiColumn.destroy();
-        delete window.BMMultiColumn;
+    function uninitBMMultiColumn (instance) {
+        for (let i = 0; i < instance.menupopup.length; i++) {
+            clearInterval(instance.timer[i]);
+            instance.timer[i] = null;
+            const menupopup = document.getElementById(instance.menupopup[i]);
+            if (!menupopup) continue;
+            instance.resetPopup(menupopup);
+            menupopup.removeEventListener('popupshowing', instance, false);
+            menupopup.removeEventListener('DOMMenuItemActive', instance, false);
+        }
     }
 
+    function hasOtherBMMultiColumnWindow () {
+        const windows = Services.wm.getEnumerator("navigator:browser");
+        while (windows.hasMoreElements()) {
+            const win = windows.getNext();
+            if (win !== window && win.BMMultiColumn && !win.BMMultiColumn._destroyed) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function destroyBMMultiColumn (instance) {
+        if (!instance || instance._destroyed) return;
+        instance._destroyed = true;
+        window.removeEventListener('unload', instance, false);
+        window.removeEventListener("aftercustomization", instance, false);
+        if (window.BMMultiColumn === instance) {
+            delete window.BMMultiColumn;
+        }
+        uninitBMMultiColumn(instance);
+        if (!hasOtherBMMultiColumnWindow()
+            && instance.style
+            && instance.sss.sheetRegistered(instance.style, instance.sss.AUTHOR_SHEET)) {
+            instance.sss.unregisterSheet(instance.style, instance.sss.AUTHOR_SHEET);
+        }
+        instance.style = null;
+    }
+
+    destroyBMMultiColumn(window.BMMultiColumn);
+
     window.BMMultiColumn = {
+        _destroyed: false,
         menupopup: ["historyMenuPopup",
             "bookmarksMenuPopup",
             'PlacesToolbar',
@@ -38,53 +82,43 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (css
         sss: Cc['@mozilla.org/content/style-sheet-service;1'].getService(Ci.nsIStyleSheetService),
         init: function () {
             this.style = makeURI('data:text/css;charset=UTF=8,' + encodeURIComponent(css));
-            this.sss.loadAndRegisterSheet(this.style, 2);
+            if (!this.sss.sheetRegistered(this.style, this.sss.AUTHOR_SHEET)) {
+                this.sss.loadAndRegisterSheet(this.style, this.sss.AUTHOR_SHEET);
+            }
             window.removeEventListener("load", this, false);
             window.addEventListener('unload', this, false);
             window.addEventListener("aftercustomization", this, false);
             this.delayedStartup();
         },
-        delayedStartup: function (elm) {
+        delayedStartup: function () {
+            if (this._destroyed) return;
             //wait till construction of bookmarksBarContent is completed.
-            if (typeof elm == "undefined") {
-                for (var i = 0; i < this.menupopup.length; i++) {
-                    this.count[i] = 0;
-                    this.timer[i] = setInterval(function (self, i) {
-                        if (++self.count[i] > 50 || document.getElementById(self.menupopup[i])) {
-                            clearInterval(self.timer[i]);
-                            var menupopup = document.getElementById(self.menupopup[i]);
-                            if (menupopup) {
-                                menupopup.addEventListener('popupshowing', self, false);
-                                menupopup.addEventListener('DOMMenuItemActive', self, false);
-                            }
-                        }
-                    }, 250, this, i);
-                }
-            }
-        },
-        uninit: function () {
             for (var i = 0; i < this.menupopup.length; i++) {
+                clearInterval(this.timer[i]);
                 this.count[i] = 0;
                 this.timer[i] = setInterval(function (self, i) {
-                    if (++self.count[i] > 50 || document.getElementById(self.menupopup[i])) {
+                    if (self._destroyed || ++self.count[i] > 50 || document.getElementById(self.menupopup[i])) {
                         clearInterval(self.timer[i]);
                         var menupopup = document.getElementById(self.menupopup[i]);
-                        self.resetPopup(menupopup);
-                        if (menupopup) {
-                            menupopup.removeEventListener('popupshowing', self, false);
-                            menupopup.removeEventListener('DOMMenuItemActive', self, false);
+                        if (!self._destroyed && menupopup) {
+                            menupopup.addEventListener('popupshowing', self, false);
+                            menupopup.addEventListener('DOMMenuItemActive', self, false);
                         }
                     }
                 }, 250, this, i);
             }
         },
+        uninit: function () {
+            uninitBMMultiColumn(this);
+        },
         destroy () {
-            window.removeEventListener('unload', this, false);
-            window.removeEventListener("aftercustomization", this, false);
-            this.uninit();
-            this.sss.unregisterSheet(this.style, 2);
+            destroyBMMultiColumn(this);
+        },
+        hasOtherActiveWindow () {
+            return hasOtherBMMultiColumnWindow();
         },
         handleEvent (event) {
+            if (this._destroyed) return;
             switch (event.type) {
                 case 'popupshowing':
                     let menupopup;
@@ -94,10 +128,18 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (css
                         menupopup = event.target;
                     } else return;
                     this.initHorizontalScroll(event);
-                    this.initMultiColumn(menupopup, event);
+                    if (menupopup.id === "PlacesChevronPopup") {
+                        setTimeout(_ => {
+                            if (!this._destroyed) {
+                                this.initMultiColumn(menupopup, event);
+                            }
+                        }, 10);
+                    } else {
+                        this.initMultiColumn(menupopup, event);
+                    }
                     break;
                 case 'aftercustomization':
-                    setTimeout(function (self) { self.delayedStartup(self); }, 0, this);
+                    setTimeout(() => this.delayedStartup(), 0);
                     break;
                 case 'unload':
                     this.destroy();
@@ -107,7 +149,6 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (css
         initHorizontalScroll (event) {
             let scrollBox = event.originalTarget.scrollBox;
             scrollBox.scrollbox.style.setProperty("overflow-y", "auto", "important");
-
             scrollBox.scrollbox.style.setProperty("margin-top", "0", "important");
             scrollBox.scrollbox.style.setProperty("margin-bottom", "0", "important");
             scrollBox.scrollbox.style.setProperty("padding-top", "0", "important");
@@ -143,24 +184,34 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (css
             scrollBox._scrollButtonUp.style.display = "none";
             scrollBox._scrollButtonDown.style.display = "none";
         },
-        initMultiColumn (menupopup, event) {
+        initMultiColumn (menupopup) {
             menupopup.style.maxWidth = "calc(100vw - 20px)";
             let arrowscrollbox = menupopup.shadowRoot.querySelector("::part(arrowscrollbox)");
-            let scrollbox = arrowscrollbox.shadowRoot.querySelector('[part=scrollbox]');
+            let scrollbox = arrowscrollbox.shadowRoot.querySelector('[part~=scrollbox]');
             if (scrollbox) {
                 Object.assign(scrollbox.style, {
                     minHeight: "21px",
                     height: "auto",
                     display: "flex",
                     flexFlow: "column wrap",
-                    overflow: "-moz-hidden-unscrollable",
-                    width: "unset"
+                    // overflow: "-moz-hidden-unscrollable",
+                    width: "unset",
+                    scrollSnapType: "x mandatory",
                 });
                 arrowscrollbox.style.width = "auto";
                 arrowscrollbox.style.maxHeight = "calc(100vh - 129px)";
                 let slot = scrollbox.querySelector('slot');
                 slot.style.display = "contents";
                 let maxWidth = calcWidth(-129);
+                let columnWidth = getColumnWidth(menupopup, maxWidth);
+                for (let item = menupopup.firstElementChild; item; item = item.nextElementSibling) {
+                    if (!item.matches?.("menu, menuitem, menuseparator")) {
+                        continue;
+                    }
+                    item.style.setProperty("min-width", "0", "important");
+                    item.style.setProperty("max-width", columnWidth + "px", "important");
+                    item.style.setProperty("width", columnWidth + "px", "important");
+                }
                 if (maxWidth < scrollbox.scrollWidth) {
                     scrollbox.style.setProperty("overflow-x", "auto", "important");
                     scrollbox.style.setProperty("width", maxWidth + "px");
@@ -175,22 +226,28 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (css
                 const wheelHandler = (e) => {
                     e.preventDefault();
                     const delta = e.deltaY || e.detail || e.wheelDelta;
-                    item.scrollLeft += delta * 2;
+                    item.scrollLeft += delta * 50;
                 };
                 item.addEventListener('wheel', wheelHandler, { passive: false });
                 item._bmMultiColumnWheelHandler = wheelHandler;
             }
         },
         resetPopup (menupopup) {
-            let arrowscrollbox = menupopup.shadowRoot.querySelector("::part(arrowscrollbox)");
+            let arrowscrollbox = menupopup?.shadowRoot?.querySelector("::part(arrowscrollbox)");
             if (!arrowscrollbox) return;
+            menupopup.style.maxWidth = "";
+            arrowscrollbox.style.width = "";
             arrowscrollbox.style.maxHeight = "";
-            let scrollbox = arrowscrollbox.shadowRoot.querySelector('[part=scrollbox]');
+            let scrollbox = arrowscrollbox.shadowRoot.querySelector('[part~=scrollbox]');
 
             if (!scrollbox) return;
-            if (!scrollbox._bmMultiColumnWheelHandler) {
+            if (scrollbox._bmMultiColumnWheelHandler) {
                 scrollbox.removeEventListener('wheel', scrollbox._bmMultiColumnWheelHandler);
                 delete scrollbox._bmMultiColumnWheelHandler;
+            }
+            let slot = scrollbox.querySelector('slot');
+            if (slot) {
+                slot.style.display = "";
             }
             Object.assign(scrollbox.style, {
                 minHeight: "",
@@ -198,16 +255,28 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (css
                 display: "",
                 flexFlow: "",
                 overflow: "",
+                overflowX: "",
+                overflowY: "",
                 maxHeight: "",
-                width: ""
+                width: "",
+                scrollSnapType: "",
             });
 
-            let menuitem = menupopup.lastChild;
+            let menuitem = menupopup.lastElementChild;
             while (menuitem) {
+                menuitem.style.minWidth = "";
+                menuitem.style.maxWidth = "";
                 menuitem.style.width = "";
-                menuitem = menuitem.previousSibling;
+                menuitem = menuitem.previousElementSibling;
             }
         }
+    }
+
+    function getColumnWidth (menupopup, maxWidth) {
+        let fontSize = parseFloat(getComputedStyle(menupopup).fontSize) || 16;
+        let preferredWidth = Math.round(fontSize * 26);
+        let minWidth = Math.round(fontSize * 18);
+        return Math.max(Math.min(preferredWidth, maxWidth), Math.min(minWidth, maxWidth));
     }
 
     function calcWidth (offset) {
@@ -226,5 +295,8 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (css
 #PlacesToolbarItems menupopup {
     max-width: calc(100vw - 20px);
     max-height: calc(100vh - 129px);
+}
+#PlacesToolbarItems menupopup > * {
+    scroll-snap-align: start;
 }
 `)
