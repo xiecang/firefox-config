@@ -1,90 +1,190 @@
 # Firefox-Config
 
-面向 **macOS + Windows 最新稳定版 Firefox** 的个人定制发行包，集成 `fx-autoconfig` Loader、`userChromeJS` 增强脚本、界面/新标签页样式、精简可控 `user.js` 以及自动化质检与部署工具。
+**English** | [简体中文](./README.zh-CN.md)
 
-> **兼容性说明**：仅针对最新稳定版 Firefox 维护，当前已在 **Firefox 161.0.1（macOS）** 完成隔离真机 RDP 验证。
->
-> **彩虹标签样式提示**：在 Firefox 主题设置中启用浅色主题（Light）即可显示彩色标签效果。
+A clean, modern Firefox customization pack for **macOS & Windows** (latest stable **Firefox 161+**), featuring a minimalist wallpaper New Tab, refined horizontal & vertical (**Sidebery**) tab layouts, rounded webpage framing, iconized menus, 12 practical `userChromeJS` scripts, and zero-dependency one-click installers.
 
-## 效果预览
+> **Compatibility**: Maintained for the latest stable Firefox release (verified on **Firefox 161.0.1**). Works great out of the box with Firefox's built-in **Light** theme — no color-theming add-on required.
 
-![Overview1](https://raw.githubusercontent.com/xiecang/firefox-config/master/images/overview_1.png)
-![Overview2](https://raw.githubusercontent.com/xiecang/firefox-config/master/images/overview_2.png)
+---
 
-## 核心特性与目录结构
+## Visual Preview
 
-- **`program/`**：AutoConfig 引导文件（`config.js`、`defaults/pref/config-prefs.js`）。
-- **`chrome/utils/`**：[MrOtherGuy/fx-autoconfig](https://github.com/MrOtherGuy/fx-autoconfig)（v0.10.16，已补齐 Firefox 152+ `relevantGlobal` 回退）。
-- **`chrome/JS/`**：12 个活跃 UC 脚本及配套配置（`_addmenu.js`、`_keychanger.js`）。
-- **`chrome/css/` & `chrome/userChrome.css` & `chrome/userContent.css`**：菜单图标、弹出面板、侧边栏、标签栏、书签、新标签页与 Sidebery 隐藏原生标签栏样式（`chrome/css/tweaks/hide-tabs-bar.css`）。
-- **`user.js`**：精简可控版配置（零非法 `pref()`、保留内容沙盒安全边界、去除陈旧冗余项）。
-- **`scripts/` & `tests/`**：零依赖（Node.js 22+）静态质检、隔离测试 Profile、部署同步脚本与离线单测。
+### 1. Minimalist New Tab (Sidebar Closed)
+Pure full-bleed Bing daily wallpaper with no search box or shortcut clutter, paired with a centered bookmarks bar and modern horizontal tabs.
 
-### 已集成 UC 脚本一览
+![Minimalist New Tab with sidebar closed](./images/overview_newtab.jpg)
 
-| 脚本 | 说明 |
-|---|---|
-| `chrome/JS/addMenuPlus.uc.js` + `chrome/JS/_addmenu.js` | 自定义右键/工具栏菜单（Firefox 135–161 兼容） |
-| `chrome/JS/KeyChanger.uc.js` + `chrome/JS/_keychanger.js` | 自定义快捷键（含 `F1–F4`、`Alt+P/V/C/Z` 等） |
-| `chrome/JS/MouseGestures.uc.js` | 自定义鼠标手势与右键滚轮切标签 |
-| `chrome/JS/buttonEvents.uc.js` | 工具栏/地址栏按钮增强（中键复制 URL、右键刷新去缓存、侧栏切换等） |
-| `chrome/JS/tabTool.uc.js` | 双击关标签、新标签查看图片、标签栏滚轮切标签 |
-| `chrome/JS/privateTab.uc.js` | 单标签隐私容器（基于 `UC_API`，支持 Firefox 152–161） |
-| `chrome/JS/BMMultiColumn.uc.js` | 多列书签菜单 |
-| `chrome/JS/BookmarkOpt.uc.js` | 书签添加/更新/复制增强与书签栏切换按钮 |
-| `chrome/JS/OpenBookModoki.uc.js` | 书签编辑面板展开目录树与可调高度 |
-| `chrome/JS/QuickOpen.uc.js` | 快速打开与标签/历史增强面板 |
-| `chrome/JS/AutoPopup.uc.js` | 悬停自动弹出菜单 |
-| `chrome/JS/textLink_e10s.uc.js` | 双击纯文本链接直接打开 |
+### 2. Horizontal Tabs, Containers & Iconized Menus (Sidebar Closed)
+Close the sidebar anytime to return to a clean horizontal tab bar with per-site color accents, Multi-Account Container badges, a softly rounded webpage frame, and crisp monochrome icons across menus and submenus.
 
-## 安装与部署
+![Sidebar closed showing horizontal tab bar, containers, and iconized App Menu](./images/overview_horizontal.png)
 
-### 1. 安装垂直标签扩展（Sidebery）
+### 3. Sidebery Vertical Tabs (Auto-Hide ↔ Pinned)
+With Sidebery open, the sidebar automatically tucks into a clean icon-only strip with tightly grouped parent and child tabs—or click the pin button (`📌`) / press `Alt+S` anytime to keep it pinned open with the classic sidebar switcher menu.
 
-安装 [Sidebery](https://addons.mozilla.org/en-US/firefox/addon/sidebery/)（也兼容 Tree Style Tab / Tab Center Reborn）。默认配置通过 `user.js` 中的 `uc.tweak.hide-tabs-bar` 配合 `chrome/css/tweaks/hide-tabs-bar.css` 在 Sidebery 打开时隐藏原生水平标签栏；如需保留原生标签栏，将 `user.js` 中 `uc.tweak.hide-tabs-bar` 设为 `false` 即可。
+![Sidebery auto-hide icon strip and pinned expanded mode comparison](./images/overview_sidebery.png)
 
-### 2. 一键部署与重启（推荐，自动发现 `default-release` 并备份旧配置）
+---
+
+## One-Click Installation
+
+The installers require **no Node.js or Git**. They automatically locate your default Firefox profile, back up any existing `chrome/` folder and `user.js` with a timestamp, install the `fx-autoconfig` script loader, clear startup cache, and restart Firefox cleanly.
+
+### macOS / Linux (`install.sh`)
 
 ```bash
-# 先预览变更（自动发现 default-release Profile，不写入任何文件）
-node scripts/deploy.mjs --clear-cache --restart --dry-run
+# One-click install
+curl -fsSL https://raw.githubusercontent.com/xiecang/firefox-config/master/install.sh | bash
 
-# 一键部署 chrome/ + user.js，清理 startupCache 并优雅重启 Firefox
-node scripts/deploy.mjs --clear-cache --restart
-
-# 如需指定非默认 Profile 或同时同步 program/ 到 Firefox 安装目录：
-node scripts/deploy.mjs --profile "<你的Profile根目录>" --program --clear-cache --restart
+# Also download recommended add-ons from Mozilla Add-ons
+curl -fsSL https://raw.githubusercontent.com/xiecang/firefox-config/master/install.sh | bash -s -- --with-addons
 ```
 
-> **macOS 提示**：请保持默认 `--mode copy`。Firefox 内容进程沙盒会阻止跨软链读取 Profile 目录外的 `chrome/userContent.css`（报错 `0x80520015`）。
-
-### 3. 手动部署
-
-1. **安装 `program/` 内容**：将 `program/config.js` 与 `program/defaults/` 复制到 Firefox 资源目录：
-   - **macOS**：`/Applications/Firefox.app/Contents/Resources/`
-   - **Windows**：`C:\Program Files\Mozilla Firefox\`（与 `firefox.exe` 同级）
-2. **安装 Profile 配置**：打开 `about:profiles` 进入默认 Profile 根目录，复制 `chrome/` 与 `user.js` 进去。
-
-![about:profiles](https://raw.githubusercontent.com/xiecang/firefox-config/master/images/about_profiles.png)
-
-### 4. 清除启动缓存（Startup Cache）
-
-修改 `chrome/utils/` 或首次部署后，打开 `about:support`，点击右上角 **“清除启动缓存…”（Clear startup cache）** 并重启 Firefox。
-
-## 开发、质检与真机验证
-
-需要 Node.js 22+（无第三方 npm 依赖）：
+From a local clone:
 
 ```bash
-# 1. 全仓静态质检（user.js / JS 语法与 Fx 135-161 废弃 API / CSS 断链与图标 / 仓库卫生）
+./install.sh --dry-run      # Preview planned changes without touching any files
+./install.sh                # Full install + clear startup cache + restart Firefox
+./install.sh --with-addons  # Full install + download recommended add-ons
+```
+
+### Windows PowerShell (`install.ps1`)
+
+> Run PowerShell **as Administrator** so the installer can write `program/` (`fx-autoconfig`) into `C:\Program Files\Mozilla Firefox\`, or pass `-SkipProgram` to update only your profile.
+
+```powershell
+# One-click install
+irm https://raw.githubusercontent.com/xiecang/firefox-config/master/install.ps1 | iex
+
+# One-click install with recommended add-ons
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/xiecang/firefox-config/master/install.ps1))) -WithAddons
+```
+
+From a local clone:
+
+```powershell
+.\install.ps1 -DryRun       # Preview planned changes without touching any files
+.\install.ps1               # Full install + clear startup cache + restart Firefox
+.\install.ps1 -WithAddons   # Full install + download recommended add-ons
+```
+
+<details>
+<summary><b>Installer Flags, Node.js Deploy & Manual Installation</b></summary>
+
+#### Common Options
+- **macOS / Linux (`install.sh`)**: `--profile <dir>`, `--profile-name <name>`, `--program-dir <dir>`, `--skip-program`, `--with-addons`, `--no-restart`, `--branch <ref>`, `--dry-run`.
+- **Windows (`install.ps1`)**: `-Profile <dir>`, `-ProfileName <name>`, `-ProgramDir <dir>`, `-SkipProgram`, `-WithAddons`, `-NoRestart`, `-Branch <ref>`, `-DryRun`.
+
+#### Developer Deployment via Node.js (`scripts/deploy.mjs`)
+```bash
+node scripts/deploy.mjs --clear-cache --restart --dry-run
+node scripts/deploy.mjs --program --clear-cache --restart
+```
+
+#### Manual Installation
+1. **Install `fx-autoconfig` (`program/`)**: Copy `program/config.js` and `program/defaults/` into your Firefox install directory:
+   - **macOS**: `/Applications/Firefox.app/Contents/Resources/`
+   - **Windows**: `C:\Program Files\Mozilla Firefox\` (next to `firefox.exe`)
+2. **Install profile config**: Open `about:profiles`, open your default profile's **Root Directory**, and copy `chrome/` and `user.js` into it (on macOS, always copy rather than symlink).
+3. **Clear Startup Cache**: Open `about:support` → click **Clear startup cache…** → restart Firefox.
+
+![Locating Firefox profile root directory in about:profiles](./images/about_profiles.png)
+
+</details>
+
+---
+
+## Companion Extensions & Presets
+
+Ready-to-import presets are included in [`extensions/`](./extensions/) (detailed walkthrough in [`extensions/README.md`](./extensions/README.md)):
+
+| Extension | Recommended | Role | Preset |
+| :--- | :---: | :--- | :--- |
+| **[Sidebery](https://addons.mozilla.org/firefox/addon/sidebery/)** | Recommended | Vertical tree tabs, workspaces, auto-hide icon mode & Tab Flip | [`extensions/sidebery/sidebery-config.json`](./extensions/sidebery/sidebery-config.json) |
+| **[Multi-Account Containers](https://addons.mozilla.org/firefox/addon/multi-account-containers/)** | Recommended | Separate accounts cleanly with distinct color indicators & URL badges | Built-in styling (no import needed) |
+| **[Adaptive Tab Bar Colour (ATBC)](https://addons.mozilla.org/firefox/addon/adaptive-tab-bar-colour/)** | Optional | Dynamically tints the toolbar to match each website's colors (completely optional — looks great without it) | [`extensions/atbc/atbc_pref.json`](./extensions/atbc/atbc_pref.json) |
+
+**Quick Sidebery import**:
+1. Open **Sidebery Settings** → **Help** → **Import data** → choose `extensions/sidebery/sidebery-config.json`.
+2. Even before importing, the icon-only auto-hide layout applies automatically via `chrome/css/sidebery-content.css`.
+3. Included quality-of-life actions: click the active tab again to jump back to your previous tab (**Tab Flip**), long-press left click to unload a tab and free memory, double-click to reload, and press **`Alt+S`** (or click `📌` in the sidebar header) anytime to pin or unpin the sidebar.
+
+<details>
+<summary><b>Optional Preview: With Adaptive Tab Bar Colour (ATBC) Installed</b></summary>
+
+If you also install **ATBC** and import `extensions/atbc/atbc_pref.json`, the toolbar, capsule address bar, and Sidebery smoothly adapt to each website's colors while keeping menus and popups clean and readable:
+
+![Optional Adaptive Tab Bar Colour preview](./images/overview_atbc.png)
+
+</details>
+
+---
+
+## Feature Switches (`about:config` / `user.js`)
+
+You can turn individual features on or off in `about:config` without editing any CSS:
+
+| Preference | Default | What it does |
+| :--- | :---: | :--- |
+| `uc.tweak.hide-tabs-bar` | `true` | Automatically hides the top horizontal tab bar while Sidebery is open (restores it when Sidebery is closed) |
+| `uc.tweak.sidebery-autohide` | `true` | Auto-hides Sidebery into a compact icon-only strip and expands on hover (`Alt+S` or `📌` toggles anytime) |
+| `uc.tweak.rounded-corners` | `true` | Gives webpages a subtle rounded frame; turns off automatically in fullscreen |
+| `uc.tweak.autohide-bookmarks` | `false` | Hides the centered bookmarks bar until you hover the address bar |
+| `sidebar.revamp` | `false` | Keeps the classic sidebar header dropdown (switch panels or move the sidebar to the right) |
+
+> **Customizing the New Tab**: By default, the New Tab shows only the clean daily wallpaper without a search box or shortcut icons. You can re-enable them anytime via the gear icon in the bottom-right corner of the New Tab page.
+
+---
+
+## Included Scripts & Shortcuts
+
+### Built-in `userChromeJS` Scripts (`chrome/JS/`)
+
+| Script | What it adds |
+| :--- | :--- |
+| `chrome/JS/buttonEvents.uc.js` | Live sidebar pin (`📌`) toggle; aligns Search/All Tabs next to Private Tab; middle-click address bar copies URL; right-click Reload bypasses cache; double-click sidebar header switches left/right side |
+| `chrome/JS/KeyChanger.uc.js` + `chrome/JS/_keychanger.js` | Custom keyboard shortcuts (see table below) |
+| `chrome/JS/MouseGestures.uc.js` | Right-drag mouse gestures & right-click + scroll wheel tab switching |
+| `chrome/JS/tabTool.uc.js` | Double-click tab to close, scroll on tab bar to switch tabs, open images in a new tab |
+| `chrome/JS/privateTab.uc.js` | Open a single private tab inside a normal window |
+| `chrome/JS/addMenuPlus.uc.js` + `chrome/JS/_addmenu.js` | Customizable context & toolbar menus |
+| `chrome/JS/BMMultiColumn.uc.js` | Multi-column bookmark menus |
+| `chrome/JS/BookmarkOpt.uc.js` | Faster bookmark adding/updating/copying & bookmarks bar toggle |
+| `chrome/JS/OpenBookModoki.uc.js` | Expanded folder tree and resizable height when editing bookmarks |
+| `chrome/JS/QuickOpen.uc.js` | Quick panel for searching open tabs & history |
+| `chrome/JS/AutoPopup.uc.js` | Automatically opens toolbar menus on hover |
+| `chrome/JS/textLink_e10s.uc.js` | Double-click plain-text URLs on any page to open them |
+
+### Handy Shortcuts (`chrome/JS/_keychanger.js`)
+
+| Shortcut | Action |
+| :--- | :--- |
+| `Alt+S` | Pin Sidebery open / return to auto-hide mode |
+| `Alt+F` | Show or hide the Bookmarks Toolbar |
+| `Alt+Z` | Reopen last closed tab |
+| `Alt+V` | Open URL from clipboard (or search Google if plain text) |
+| `Alt+C` / `Ctrl+Shift+Alt+C` | Copy current page / all open tabs as Markdown links |
+| `Alt+P` | View Page Info |
+| `Alt+`` ` `` | Open Extensions menu |
+| `F1` / `F2` / `F3` / `F4` | New tab / Previous tab / Next tab (or Find Next) / Duplicate tab |
+| `Alt+F1` / `Alt+F2` / `Alt+F3` | Close current tab / Close tabs to the right / Close other tabs |
+
+---
+
+## Development & Verification
+
+Requires **Node.js 22+** (no third-party npm packages):
+
+```bash
+# Static checks (user.js, JS syntax & Firefox 135–161 compat, CSS/icon links, README paths)
 node scripts/check.mjs --strict
 
-# 2. 离线单元测试
+# Offline unit tests
 node --test tests/*.test.mjs
-node .agents/skills/debugging-firefox/scripts/firefox-rdp.test.mjs
 
-# 3. 创建隔离测试 Profile（不触碰日常 Profile），并通过 RDP 真机检视
+# Create an isolated test profile without touching your daily Firefox
 node scripts/dev-profile.mjs create
 ```
 
-AI 协作规范与兼容性指南详见 [`AGENTS.md`](AGENTS.md) 与 [`docs/agent-guides/README.md`](docs/agent-guides/README.md)。
+See [`AGENTS.md`](./AGENTS.md) and [`docs/agent-guides/README.md`](./docs/agent-guides/README.md) for engineering conventions and compatibility guides.
