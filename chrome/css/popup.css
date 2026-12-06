@@ -1,32 +1,27 @@
-/*@name         RunningCheese Firefox
-  @author       RunningCheese
-  @homepage     https://www.runningcheese.com
-  @version      2024-04-20 
-  @version      2022-05-05 
-  @version      2021-09-20 
-*/
+/* =============================================================================
+ * Modern Popups & Non-Native Context Menu Surfaces for Firefox 161+
+ * Adapted from Edge-FrFox + Firefox-UI-Fix (Lepton)
+ * ============================================================================= */
 
-/* ========================================= 呼出菜单 ========================================== */
-
-/* 参考代码 source from: https://github.com/bmFtZQ/Edge-FrFox */
-
-/*全局图标圆角 ff145*/
+/* Global border-radius polish */
 @layer tokens-foundation {
-    :root, :host(.anonymous-content-host) {
-        --border-radius-medium: 6px !important;
-    }
+  :root,
+  :host(.anonymous-content-host) {
+    --border-radius-medium: 6px !important;
+  }
 }
 
-
 :root {
-    --panel-separator-margin-2: 5px !important;
-    --panel-subview-body-padding: 6px 0 !important;
-    --panel-separator-margin: var(--panel-separator-margin-2) 0 !important;
-    --arrowpanel-background: Field !important;
-    --arrowpanel-background: light-dark(#fff, #353d49) !important;
-    --arrowpanel-color: light-dark(#1c1c1c, #fff) !important;
-    --arrowpanel-dimmed: color-mix(in srgb, currentColor 17%, transparent) !important;
-    --arrowpanel-dimmed-further: color-mix(in srgb, currentColor 30%, transparent) !important;
+  --panel-separator-margin-2: 5px !important;
+  --panel-subview-body-padding: 6px 0 !important;
+  --panel-separator-margin: var(--panel-separator-margin-2) 0 !important;
+  --panel-border-radius: 10px !important;
+  --arrowpanel-border-radius: 10px !important;
+  --arrowpanel-background: light-dark(#ffffff, #2c2f36) !important;
+  --arrowpanel-color: light-dark(#1a1d21, #f2f4f8) !important;
+  --arrowpanel-border-color: light-dark(rgb(0 0 0 / 0.09), rgb(255 255 255 / 0.12)) !important;
+  --arrowpanel-dimmed: light-dark(rgb(0 0 0 / 0.065), rgb(255 255 255 / 0.09)) !important;
+  --arrowpanel-dimmed-further: light-dark(rgb(0 0 0 / 0.11), rgb(255 255 255 / 0.15)) !important;
 }
 
 menupopup,
@@ -34,373 +29,227 @@ menupopup menuitem,
 menupopup menu,
 menupopup menuseparator,
 panel {
-    -moz-appearance: none !important;
-    min-width: 170px !important;
+  appearance: none !important;
+  min-width: 170px !important;
 }
-
 
 menupopup,
 panel {
-    --menu-border-radius: 6px;
-    --menu-border: 0;
-    --menu-shadow: 0 1px 2px 1px rgba(0, 0, 0, .1),
-    0 1px 5px -3px rgba(0, 0, 0, .1),
-    0 6px 10px 1px rgba(0, 0, 0, .1),
-    0 4px 12px 2px rgba(0, 0, 0, .1);
+  --menu-border-radius: 10px;
+  --menu-border: 1px solid var(--arrowpanel-border-color);
+  --menu-shadow:
+    0 10px 26px light-dark(rgb(0 0 0 / 0.15), rgb(0 0 0 / 0.48)),
+    0 2px 6px light-dark(rgb(0 0 0 / 0.07), rgb(0 0 0 / 0.28));
 }
-
 
 menupopup,
 panel[type="autocomplete-richlistbox"],
 menulist > menupopup > menucaption {
-    -moz-window-shadow: none !important;
-    background: 0 !important;
-    border: 0 !important;
-    color: var(--arrowpanel-color) !important;
-    box-sizing: content-box !important;
-    color: inherit !important;
+  -moz-window-shadow: none !important;
+  background: 0 !important;
+  border: 0 !important;
+  box-sizing: content-box !important;
+  color: inherit !important;
 }
 
 menucaption {
-    padding-inline: 20px !important;
+  padding-inline: 16px !important;
 }
 
 menupopup {
-    padding: 11px 14px 18px !important;
-    margin: -19px -14px 0 !important;
+  padding: 11px 14px 18px !important;
+  margin: -19px -14px 0 !important;
 }
 
-
-/* needs to align with textbox/bookmark-button but can't overlap it */
+/* Align with textbox / bookmark button without overlapping */
 panel[type="autocomplete-richlistbox"],
 .bookmark-item:not(menu) > menupopup[placespopup] {
-    padding: 1px 14px 18px !important;
-    margin: -6px -14px 0 !important;
+  padding: 1px 14px 18px !important;
+  margin: -6px -14px 0 !important;
 }
 
 .panel-arrowcontent {
-    background: 0 !important;
-    padding: 0 !important;
-    box-shadow: none !important;
-    font: -moz-pull-down-menu !important;
-    border: 0 !important;
+  background: 0 !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+  font: -moz-pull-down-menu !important;
+  border: 0 !important;
 }
-
 
 .popup-internal-box,
 #PopupSearchAutoComplete > *,
 .menupopup-arrowscrollbox {
-    background: var(--arrowpanel-background) !important;
+  background: var(--arrowpanel-background) !important;
+  color: var(--arrowpanel-color) !important;
 }
-
-
-/*深色模式菜单背景颜色*/
-@media (prefers-color-scheme: dark) {
-    panel[type="autocomplete-richlistbox"],
-    .menupopup-arrowscrollbox {
-        background-color: #353d49 !important;
-        padding: 4px 0px !important;
-    }
-}
-
-.menupopup-arrowscrollbox {
-    border-radius: 6px !important;
-}
-
-
-/* themes a menupopup (or other root level / shadow dom popup) as a panel */
-/* Mozilla's use of shadow dom means we can't use a menupopup > .popup-internal-box */
 
 .menupopup-arrowscrollbox,
 .popup-internal-box,
 #PopupAutoComplete > .autocomplete-richlistbox {
-    background: var(--panel-background-color) !important;
-    border: 1px solid var(--arrowpanel-border-color) !important;
-    padding: 4px 0 !important;
+  border-radius: var(--menu-border-radius) !important;
+  border: var(--menu-border) !important;
+  padding: 5px 0 !important;
 }
-
 
 .popup-internal-box,
 .menupopup-arrowscrollbox {
-    box-shadow: var(--menu-shadow) !important;
-    border: var(--menu-border) !important;
+  box-shadow: var(--menu-shadow) !important;
 }
 
 #PopupSearchAutoComplete > * {
-    border-radius: 0 !important;
+  border-radius: 0 !important;
 }
 
 #PopupSearchAutoComplete > :first-child {
-    border-radius: 4px 4px 0 0 !important;
+  border-radius: 6px 6px 0 0 !important;
 }
 
 #PopupSearchAutoComplete > :last-child {
-    border-radius: 0 0 4px 4px !important;
+  border-radius: 0 0 6px 6px !important;
 }
 
-
-/* autocomplete panel can't overlap the textbox, so shadow can't go up
-   more than 1px */
 panel[type="autocomplete-richlistbox"] > .autocomplete-richlistbox {
-    box-shadow: var(--menu-shadow) !important;
-    border: var(--menu-border) !important
+  box-shadow: var(--menu-shadow) !important;
+  border: var(--menu-border) !important;
 }
 
-/* search panel gets special treatment; it has multiple children */
 #PopupSearchAutoComplete > .autocomplete-richlistbox {
-    box-shadow: none !important;
+  box-shadow: none !important;
 }
 
 #PopupSearchAutoComplete {
-    filter: drop-shadow(0 8px 6px rgba(0, 0, 0, .25)) drop-shadow(0 1px 1px rgba(0, 0, 0, .125)) !important;
+  filter: drop-shadow(0 8px 12px rgb(0 0 0 / 0.2)) !important;
 }
 
-/* reset non-layout props when embedded in a panel
-   (panel handles panel theming in this case) */
 .panel-arrowcontent > .popup-internal-box {
-    background: 0 !important;
-    border-radius: 0 !important;
-    box-shadow: none !important;
+  background: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  border: 0 !important;
 }
 
-/* shotgun approach to undo this selector...
-   #BMB_bookmarksPopup menupopup[placespopup="true"]:-moz-lwtheme::part(innerbox)
-   ...without being able to use ::part() in userChrome.css */
 [part="innerbox"] {
-    /* this could cause side effects elsewhere */
-    box-shadow: none !important;
-    margin: 0 !important;
+  box-shadow: none !important;
+  margin: 0 !important;
 }
 
+/* Inset modern separators */
 menupopup menuseparator {
-    margin: 4px 0 !important;
-    padding: 0 !important;
-    height: 1px !important;
-    background: none !important;
-    border-top: 1px solid currentColor !important;
-    opacity: .15 !important;
+  margin: 5px 10px !important;
+  padding: 0 !important;
+  height: 1px !important;
+  background: none !important;
+  border-top: 1px solid currentColor !important;
+  opacity: 0.12 !important;
 }
 
+menupopup menuseparator::before {
+  display: none !important;
+}
 
+/* Rounded modern menu rows */
 menupopup menuitem,
 menupopup menu,
 .autocomplete-richlistitem {
-    min-height: 30px !important;
-    padding: 0 12px !important;
-    border: 0 !important;
-    color: inherit !important;
-    fill-opacity: initial !important;
+  min-height: 30px !important;
+  padding: 0 10px !important;
+  margin-inline: 5px !important;
+  border-radius: 6px !important;
+  border: 0 !important;
+  color: inherit !important;
+  fill-opacity: initial !important;
+  transition: background-color 100ms ease !important;
 }
 
 .autocomplete-richlistitem[selected] {
-    color: #ffffff !important;
+  color: #ffffff !important;
 }
 
-
-menupopup menu[_moz-menuactive=true],
-menupopup menuitem[_moz-menuactive=true],
-menupopup menuitem:hover:not([disabled=true]),
-menupopup menu:hover:not([disabled=true]),
-.autocomplete-richlistitem:hover:not([disabled=true]):not([selected=true]) {
-    background-color: var(--arrowpanel-dimmed) !important;
+menupopup menu[_moz-menuactive="true"],
+menupopup menuitem[_moz-menuactive="true"],
+menupopup menuitem:hover:not([disabled="true"]),
+menupopup menu:hover:not([disabled="true"]),
+.autocomplete-richlistitem:hover:not([disabled="true"]):not([selected="true"]) {
+  background-color: var(--arrowpanel-dimmed) !important;
 }
 
-
+/* Suppress macOS text-checkmark ::before so Firefox 161 .menu-icon slot handles icons & checkmarks uniformly */
 menulist > menupopup > menuitem:is([checked="true"], [selected="true"])::before,
 menupopup > menuitem::before,
 menupopup > menu::before,
+menupopup > menucaption::before,
 menupopup > menuitem::after {
-    display: none !important;
+  display: none !important;
 }
-
 
 /* Firefox Relay */
 #PopupAutoComplete > richlistbox > richlistitem > .two-line-wrapper {
-    margin-left: -27px !important;
+  margin-left: -27px !important;
 }
 
-
-/* disable vertical menu scroll buttons and use a good ol' scrollbar */
-/* this is a shotgun approach, expect side effects */
-scrollbox[orient=vertical]
-
-    /* >=71 */
-{
-    overflow-y: auto !important;
+/* Scrollable vertical popups */
+scrollbox[orient="vertical"] {
+  overflow-y: auto !important;
 }
 
-
-/* this is a bit depressing... */
-/* work around lack of ::part selector support */
-:root {
-    --scrollbutton-display: -moz-box !important;
-}
-
-/* hide ancient-looking scrollbuttons in menupopups */
-/* add other selectors here to disable more scrollbuttons */
-
-/*menupopup {
-  --scrollbutton-display: none !important;
-} */
-
-/*
-#scrollbutton-up[part],
-#scrollbutton-down[part] {
-  display: var(--scrollbutton-display) !important;
-}
-*/
-
+/* Menu icon context properties & container colors */
 .menuitem-iconic,
-.menu-iconic-icon
-
-    /* .menu-iconic-icons not necessarily within a .menuitem-iconic (don't ask me why...) */
-{
-    fill: currentColor !important;
-    -moz-context-properties: fill, fill-opacity, stroke, stroke-opacity !important;
+.menu-icon {
+  fill: currentColor !important;
+  -moz-context-properties: fill, fill-opacity, stroke, stroke-opacity !important;
 }
 
-.menuitem-iconic[class*="identity-color"] .menu-iconic-icon {
-    fill: var(--identity-icon-color) !important;
+.menuitem-iconic[class*="identity-color"] .menu-icon {
+  fill: var(--identity-icon-color) !important;
 }
 
-.menu-iconic-left:not(#context-navigation .menu-iconic-left) {
-    -moz-appearance: none !important;
-    margin-inline: -4px 0 !important;
-    padding: 0 !important;
+.menu-text {
+  appearance: none !important;
+  padding-inline: 0 !important;
+  margin-inline: 0 !important;
 }
 
-
-.menu-iconic-icon {
-    margin-inline-start: 0 !important;
-    margin-inline-end: 6px !important;
-    width: 24px !important;
-    height: 24px !important;
-    padding: 4px !important;
-}
-
-
-/* 勾选菜单位置设置 */
-
-/* :not(menu, #ContentSelectDropdown, #context-navigation) > menupopup > menuitem[type="checkbox"]
-{margin-left:-21px !important;}*/
-
-menulist > menupopup > menuitem::after,
-menulist > menupopup > menuitem::before {
-    content: '' !important;
-    margin-left: -8px !important;
-}
-
-menucaption > .menu-iconic-left {
-    display: none !important;
-}
-
-/* Firefox 139 fix */
-#toolbar-context-autohide-downloads-button:is([type="checkbox"], [type="radio"]):not([checked="true"]),
-#toolbar-context-always-open-downloads-panel:is([type="checkbox"], [type="radio"]):not([checked="true"]),
-#show-other-bookmarks_PersonalToolbar,
-#toolbar-context-pin-to-toolbar {
-    background-image: url("../icons/checkmark.svg") !important;
-    background-repeat: no-repeat !important;
-}
-
-@media (prefers-color-scheme: dark) {
-    #toolbar-context-autohide-downloads-button:is([type="checkbox"], [type="radio"]):not([checked="true"]),
-    #toolbar-context-always-open-downloads-panel:is([type="checkbox"], [type="radio"]):not([checked="true"]),
-    #show-other-bookmarks_PersonalToolbar,
-    #toolbar-context-pin-to-toolbar {
-        background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2'><polyline points='20 6 9 17 4 12'/></svg>") !important;
-    }
-}
-
-
-.menu-text,
-.menu-iconic-text {
-    -moz-appearance: none !important;
-    padding: 0 !important;
-    margin-left: 4px !important;
-}
-
-.menu-right {
-    -moz-appearance: none !important;
-    -moz-context-properties: fill !important;
-    fill: currentColor !important;
-    list-style-image: url(../icons/menu-right.svg) !important;
-    margin-inline-end: 0 !important;
-    margin-inline-start: 16px !important;
-    height: 16px !important;
-}
-
-
-menuitem[type="checkbox"] > .menu-iconic-left > .menu-iconic-icon,
-menuitem[checked="true"] > .menu-iconic-left > .menu-iconic-icon,
-menuitem[type="radio"] > .menu-iconic-left > .menu-iconic-icon,
-menuitem[selected="true"] > .menu-iconic-left > .menu-iconic-icon {
-    display: -moz-box !important;
-    padding: 4px !important;
-}
-
-
-menuitem[type="radio"] > .menu-iconic-left > .menu-iconic-icon,
-menuitem[type="radio"] > .menu-iconic-left > .menu-iconic-icon {
-    margin-left: -27px !important;
-}
-
-menuitem[checked="true"] > .menu-iconic-left > .menu-iconic-icon,
-menuitem[selected="true"] > .menu-iconic-left > .menu-iconic-icon {
-    /* checkmark is 18px, not 16px, hence reduced padding */
-    list-style-image: url(chrome://global/skin/icons/check.svg) !important;
-
-}
-
-menulist > menupopup > menuitem[checked="true"]::before,
-menulist > menupopup > menuitem[selected="true"]::before {
-    display: none !important;
-}
-
-
-/* 124 版本右键菜单修正 */
-
+/* Modern non-native context menu shell (Firefox 124–161+) */
 @media not -moz-pref("uc.tweak.revert-context-menu") {
-  /* Context Menu */
   menupopup:not(.PanelUI-subView),
   menupopup:not(.PanelUI-subView) menuitem,
   menupopup:not(.PanelUI-subView) menu,
   menupopup:not(.PanelUI-subView) menuseparator,
   panel:not([type="autocomplete-richlistbox"]) {
-      appearance: none !important;
+    appearance: none !important;
   }
 
   :is(menupopup, panel):where(:not([type="arrow"])) {
-      --panel-background-color: inherit !important;
-      --panel-text-color: inherit !important;
-      --panel-padding: inherit !important;
-      --panel-border-radius: inherit !important;
-      --panel-border-color: inherit !important;
+    --panel-background-color: var(--arrowpanel-background) !important;
+    --panel-text-color: var(--arrowpanel-color) !important;
+    --panel-padding: inherit !important;
+    --panel-border-radius: var(--menu-border-radius) !important;
+    --panel-border-color: var(--arrowpanel-border-color) !important;
   }
 
   menupopup:not(.PanelUI-subView),
   menulist > menupopup:not(.PanelUI-subView) > menucaption {
-      -moz-window-shadow: none !important;
-      background: 0 !important;
-      border: 0 !important;
-      color: var(--panel-text-color) !important;
+    -moz-window-shadow: none !important;
+    background: 0 !important;
+    border: 0 !important;
+    color: var(--panel-text-color) !important;
   }
 
   .popup-internal-box,
   .menupopup-arrowscrollbox {
-      background: var(--panel-background-color) !important;
-      border: 1px solid var(--panel-border-color) !important;
+    background: var(--panel-background-color) !important;
+    border: 1px solid var(--panel-border-color) !important;
   }
 
-  /* make room for menu shadow */
+  /* Leave space for crisp drop shadow */
   menupopup:not(.PanelUI-subView) {
-      padding: 4px 12px 20px !important;
-      margin: -6px -12px -16px !important;
+    padding: 4px 14px 22px !important;
+    margin: -6px -14px -18px !important;
   }
 
-  /* cut off shadow so it doesn't get in the way of the menubar items */
+  /* Trim top shadow under menubar items */
   menubar menupopup {
-      padding: 1px 8px 20px !important;
-      margin: -1px -4px -16px !important;
+    padding: 1px 8px 20px !important;
+    margin: -1px -4px -16px !important;
   }
 }
