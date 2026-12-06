@@ -179,16 +179,46 @@ function createWindowHarness(overrides = {}) {
   };
 }
 
-test("buttonEvents.uc.js fixes Google search URL, urlbar auxclick copy dedup, SidebarController, null safety, and unload cleanup", () => {
-  const h = createWindowHarness();
+test("buttonEvents.uc.js fixes Google search URL, urlbar auxclick copy dedup, aligns alltabs-button, SidebarController, null safety, and unload cleanup", () => {
+  const widgetMoves = [];
+  const h = createWindowHarness({
+    CustomizableUI: {
+      AREA_TABSTRIP: "TabsToolbar",
+      AREA_NAVBAR: "nav-bar",
+      getPlacementOfWidget(id) {
+        if (id === "alltabs-button") return { area: "TabsToolbar", position: 3 };
+        if (id === "privateTab-button") return { area: "nav-bar", position: 7 };
+        return null;
+      },
+      addWidgetToArea(id, area, position) {
+        widgetMoves.push({ id, area, position });
+      }
+    }
+  });
   const urlbar = h.makeNode("urlbar", "hbox");
   const sidebarBtn = h.makeNode("sidebar-button", "toolbarbutton");
+  const sidebarHeader = h.makeNode("sidebar-header", "box");
+  const sidebarClose = h.makeNode("sidebar-close", "toolbarbutton");
+  sidebarHeader.appendChild(sidebarClose);
+  h.prefs.set("uc.tweak.sidebery-autohide", true);
   // Intentionally omit #new-tab-button to verify null safety
 
   const src = fs.readFileSync(path.join(JS_DIR, "buttonEvents.uc.js"), "utf8");
   vm.runInNewContext(src, h.ctx, { filename: "buttonEvents.uc.js" });
 
   assert.ok(h.ctx.xcButtonEvents);
+  assert.deepEqual(widgetMoves, [{ id: "alltabs-button", area: "nav-bar", position: 8 }]);
+
+  // Sidebar pin toggle button created inside #sidebar-header and flips uc.tweak.sidebery-autohide live
+  const pinBtn = sidebarHeader.children.find(c => c.id === "uc-sidebar-pin-button");
+  assert.ok(pinBtn);
+  assert.equal(pinBtn.getAttribute("checked"), "false");
+  pinBtn.dispatch("command");
+  assert.equal(h.prefs.get("uc.tweak.sidebery-autohide"), false);
+  assert.equal(pinBtn.getAttribute("checked"), "true");
+  h.ctx.xcButtonEvents.toggleSidebarPin();
+  assert.equal(h.prefs.get("uc.tweak.sidebery-autohide"), true);
+  assert.equal(pinBtn.getAttribute("checked"), "false");
 
   // Middle click via auxclick + duplicate click within 100ms only copies once
   urlbar.dispatch("auxclick", { button: 1 });

@@ -1,10 +1,12 @@
 // ==UserScript==
 // @name           Button Events
-// @version        0.2.0
+// @version        0.4.0
 // @author         xiecang
 // @homepageURL    https://github.com/xiecang/firefox-config
 // @include        main
 // @compatibility  Firefox 152
+// @note           2026-12-06 v0.4.0 侧边栏顶栏新增一键固定/自动隐藏切换按钮 (#uc-sidebar-pin-button) 与快捷键 API
+// @note           2026-12-06 v0.3.0 将「搜索和管理标签页」(#alltabs-button) 自动对齐到导航栏「新建隐私标签页」按钮旁
 // @note           2026-12-06 补齐 UserScript 头，修复 Google 搜索 URL、地址栏 auxclick 中键复制、SidebarController 兼容、空值保护与 unload 清理
 // @long-description
 // @description
@@ -51,8 +53,10 @@
             this._lastUndoCloseAt = 0;
 
             this.urlbarEvents();
+            this.alignAllTabsButton();
             this.sidebarButtonEvents();
             this.sidebarHeaderEvents();
+            this.sidebarPinToggle();
             this.historyPanelmenuEvents();
             this.rightClickOpenDownloadHistory();
             this.rightClickOpenSideBar();
@@ -98,6 +102,26 @@
             this._listen(urlbar, "click", onMiddleClick, false);
         }
 
+        // 将「搜索和管理标签页」(#alltabs-button) 与「打开新的隐私标签」(#privateTab-button) 放在导航栏同一排且紧邻对齐
+        alignAllTabsButton() {
+            if (!location.href.startsWith("chrome://browser/content/browser.x")) return;
+            if (typeof CustomizableUI === "undefined") return;
+            try {
+                const allTabsPlacement = CustomizableUI.getPlacementOfWidget("alltabs-button");
+                if (!allTabsPlacement || allTabsPlacement.area !== CustomizableUI.AREA_TABSTRIP) return;
+                const privatePlacement = CustomizableUI.getPlacementOfWidget("privateTab-button");
+                if (privatePlacement && privatePlacement.area === CustomizableUI.AREA_NAVBAR) {
+                    CustomizableUI.addWidgetToArea(
+                        "alltabs-button",
+                        CustomizableUI.AREA_NAVBAR,
+                        privatePlacement.position + 1
+                    );
+                } else {
+                    CustomizableUI.addWidgetToArea("alltabs-button", CustomizableUI.AREA_NAVBAR);
+                }
+            } catch (ex) {}
+        }
+
         // 左键「侧边栏」打开历史记录，右键打开书签
         sidebarButtonEvents() {
             const btn = document.getElementById("sidebar-button");
@@ -127,6 +151,67 @@
                     Services.prefs.setBoolPref(key, !Services.prefs.getBoolPref(key, true));
                 }
             }, false);
+        }
+
+        // 侧边栏顶栏一键固定/取消自动隐藏按钮（实时切换 uc.tweak.sidebery-autohide，无需重启）
+        sidebarPinToggle() {
+            const PREF_KEY = "uc.tweak.sidebery-autohide";
+            const header = document.getElementById("sidebar-header");
+            const closeBtn = document.getElementById("sidebar-close");
+            if (!header) return;
+
+            let pinBtn = document.getElementById("uc-sidebar-pin-button");
+            if (!pinBtn && typeof document.createXULElement === "function") {
+                pinBtn = document.createXULElement("toolbarbutton");
+                pinBtn.id = "uc-sidebar-pin-button";
+                pinBtn.setAttribute("class", "close-icon tabbable");
+                pinBtn.setAttribute("type", "checkbox");
+                if (closeBtn && closeBtn.parentNode === header) {
+                    header.insertBefore(pinBtn, closeBtn);
+                } else {
+                    header.appendChild(pinBtn);
+                }
+            }
+            if (!pinBtn) return;
+
+            const syncState = () => {
+                const autoHide = Services.prefs.getBoolPref(PREF_KEY, false);
+                const pinned = !autoHide;
+                pinBtn.setAttribute("checked", pinned ? "true" : "false");
+                pinBtn.setAttribute(
+                    "tooltiptext",
+                    pinned
+                        ? "取消固定侧边栏（恢复悬停自动隐藏，Alt+S）"
+                        : "固定侧边栏（暂停悬停自动隐藏，Alt+S）"
+                );
+            };
+
+            this.toggleSidebarPin = () => {
+                const autoHide = Services.prefs.getBoolPref(PREF_KEY, false);
+                Services.prefs.setBoolPref(PREF_KEY, !autoHide);
+                syncState();
+            };
+
+            this._listen(pinBtn, "command", () => this.toggleSidebarPin(), false);
+            this._listen(pinBtn, "click", (e) => {
+                if (e.button === 0 && e.type === "click") {
+                    e.stopPropagation();
+                }
+            }, false);
+
+            if (typeof Services.prefs.addObserver === "function") {
+                const prefObserver = {
+                    observe: (_subject, _topic, data) => {
+                        if (data === PREF_KEY) syncState();
+                    }
+                };
+                Services.prefs.addObserver(PREF_KEY, prefObserver);
+                this._cleanups.push(() => {
+                    try { Services.prefs.removeObserver(PREF_KEY, prefObserver); } catch (ex) {}
+                });
+            }
+
+            syncState();
         }
 
         // 右键「历史按钮」恢复最后关闭的标签

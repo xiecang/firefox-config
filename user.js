@@ -10,8 +10,16 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
 user_pref("svg.context-properties.content.enabled", true);
 user_pref("browser.compactmode.show", true);
 
+// 保留经典侧边栏顶部切换下拉菜单（支持切换书签/历史/扩展、移动侧栏到右侧与双击切换停靠）
+user_pref("sidebar.revamp", false);
 // 启用 Sidebery 活动时隐藏原生水平标签栏（chrome/css/tweaks/hide-tabs-bar.css）
 user_pref("uc.tweak.hide-tabs-bar", true);
+// 沉浸式圆角网页视口（chrome/css/tweaks/rounded-content.css，全屏自动取消）
+user_pref("uc.tweak.rounded-corners", true);
+// Sidebery 悬停自动折叠为 44px 纯图标栏、移入平滑展开至 268px（false 则固定 268px 展开）
+user_pref("uc.tweak.sidebery-autohide", true);
+// 书签栏自动隐藏、悬停地址栏下拉显示（默认关闭，保持居中常显）
+user_pref("uc.tweak.autohide-bookmarks", false);
 
 // 菜单与外观平台适配（macOS / Windows）
 user_pref("widget.macos.native-context-menus", false);
@@ -69,6 +77,12 @@ user_pref("browser.urlbar.showSearchTerms.enabled", false);
 user_pref("browser.urlbar.openViewOnFocus", false);
 user_pref("browser.urlbar.suggest.topsites", false);
 
+// 默认极简新标签页：仅保留清爽背景，关闭搜索框、快捷站点图标与推荐卡片（可在新标签页右上角设置按需重新开启）
+user_pref("browser.newtabpage.activity-stream.showSearch", false);
+user_pref("browser.newtabpage.activity-stream.feeds.topsites", false);
+user_pref("browser.newtabpage.activity-stream.feeds.section.topstories", false);
+user_pref("browser.newtabpage.activity-stream.feeds.system.topstories", false);
+user_pref("browser.newtabpage.activity-stream.showWeather", false);
 user_pref("browser.newtabpage.activity-stream.improvesearch.handoffToAwesomebar", false);
 user_pref("privacy.userContext.enabled", true);
 user_pref("privacy.userContext.ui.enabled", true);

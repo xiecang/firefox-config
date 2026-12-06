@@ -66,6 +66,15 @@ keys['Alt+F'] = function (event) {
     setToolbarVisibility(bar, bar.collapsed);
 };//显示或隐藏书签栏
 
+keys['Alt+S'] = function () {
+    const key = "uc.tweak.sidebery-autohide";
+    if (window.xcButtonEvents?.toggleSidebarPin) {
+        window.xcButtonEvents.toggleSidebarPin();
+    } else {
+        Services.prefs.setBoolPref(key, !Services.prefs.getBoolPref(key, false));
+    }
+};//固定或恢复侧边栏悬停自动隐藏
+
 
 keys['Alt+P'] = function (event) {
     (event?.target?.relevantGlobal || event?.target?.ownerGlobal || window).BrowserPageInfo();
