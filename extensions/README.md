@@ -6,7 +6,6 @@
 | :--- | :--- | :--- | :--- |
 | **Sidebery** | 垂直树状标签页、多面板工作区、悬停折叠与 Tab Flip | [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/sidebery/) | [`sidebery/sidebery-config.json`](./sidebery/sidebery-config.json) / [`sidebery/sidebery.css`](./sidebery/sidebery.css) |
 | **Adaptive Tab Bar Colour (ATBC)** | （可选）工具栏与侧边栏随网页主色动态变色，不装同样清爽协调 | [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/adaptive-tab-bar-colour/) | [`atbc/atbc_pref.json`](./atbc/atbc_pref.json) |
-| **Firefox Multi-Account Containers** | 多账号隔离容器（标签左侧 3px 胶囊 + URL 栏容器徽章） | [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/multi-account-containers/) | 原生支持，无需额外 JSON |
 
 ---
 

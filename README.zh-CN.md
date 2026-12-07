@@ -102,7 +102,6 @@ node scripts/deploy.mjs --program --clear-cache --restart
 | 扩展 | 建议 | 作用 | 仓库预设 |
 | :--- | :---: | :--- | :--- |
 | **[Sidebery](https://addons.mozilla.org/firefox/addon/sidebery/)** | 推荐 | 垂直树状标签页、多工作区面板、纯图标自动隐藏与 Tab Flip | [`extensions/sidebery/sidebery-config.json`](./extensions/sidebery/sidebery-config.json) |
-| **[Multi-Account Containers](https://addons.mozilla.org/firefox/addon/multi-account-containers/)** | 推荐 | 多账号隔离容器，自带清晰色条标识与地址栏身份徽章 | 已内置样式适配，无需导入 |
 | **[Adaptive Tab Bar Colour (ATBC)](https://addons.mozilla.org/firefox/addon/adaptive-tab-bar-colour/)** | 可选 | 让工具栏与侧边栏随网页主色动态变化（完全可选，不装同样清爽协调） | [`extensions/atbc/atbc_pref.json`](./extensions/atbc/atbc_pref.json) |
 
 **快速导入 Sidebery 配置**：

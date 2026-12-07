@@ -102,7 +102,6 @@ Ready-to-import presets are included in [`extensions/`](./extensions/) (detailed
 | Extension | Recommended | Role | Preset |
 | :--- | :---: | :--- | :--- |
 | **[Sidebery](https://addons.mozilla.org/firefox/addon/sidebery/)** | Recommended | Vertical tree tabs, workspaces, auto-hide icon mode & Tab Flip | [`extensions/sidebery/sidebery-config.json`](./extensions/sidebery/sidebery-config.json) |
-| **[Multi-Account Containers](https://addons.mozilla.org/firefox/addon/multi-account-containers/)** | Recommended | Separate accounts cleanly with distinct color indicators & URL badges | Built-in styling (no import needed) |
 | **[Adaptive Tab Bar Colour (ATBC)](https://addons.mozilla.org/firefox/addon/adaptive-tab-bar-colour/)** | Optional | Dynamically tints the toolbar to match each website's colors (completely optional — looks great without it) | [`extensions/atbc/atbc_pref.json`](./extensions/atbc/atbc_pref.json) |
 
 **Quick Sidebery import**:
