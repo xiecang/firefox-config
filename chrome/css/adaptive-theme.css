@@ -21,7 +21,7 @@
   #sidebar,
   findbar,
   .tab-background,
-  .urlbar-background {
+  #urlbar:not([popover-open]) > .urlbar-background {
     transition:
       background-color 350ms cubic-bezier(0, 0, 0, 1),
       border-color 350ms cubic-bezier(0, 0, 0, 1),
@@ -84,8 +84,27 @@
     border-color: color-mix(in srgb, currentColor 16%, transparent) !important;
   }
 
-  & #urlbar:is([focused], [open], [popover-open]) > .urlbar-background {
-    background-color: var(--toolbar-field-background-color-focus, var(--toolbar-bgcolor)) !important;
+  /* Keep focused / expanded URL bar dropdown on crisp neutral elevation (matching arrow panels)
+     instead of ATBC's muddy darkened gray toolbar_field_focus tint */
+  & #urlbar {
+    --urlbar-background-color-focus: light-dark(#ffffff, #2c2f36) !important;
+    --toolbar-field-background-color-focus: light-dark(#ffffff, #2c2f36) !important;
+    --toolbar-field-text-color-focus: light-dark(#1a1d21, #f2f4f8) !important;
+    --urlbar-background-border-open: 1px solid light-dark(rgb(0 0 0 / 0.09), rgb(255 255 255 / 0.12)) !important;
+    --urlbarview-background-color-hover: light-dark(rgb(0 0 0 / 0.06), rgb(255 255 255 / 0.08)) !important;
+    --urlbarview-separator-color: light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.10)) !important;
+  }
+
+  & #urlbar:is([focused], [open], [popover-open]) {
+    color: light-dark(#1a1d21, #f2f4f8) !important;
+    --urlbar-box-background-color: light-dark(#f1f3f6, #383c46) !important;
+    --urlbar-box-background-color-focus: light-dark(#f1f3f6, #383c46) !important;
+    --urlbar-box-background-color-hover: light-dark(#e5e8ee, #454a56) !important;
+  }
+
+  & #urlbar:is([focused], [open], [popover-open]) > .urlbar-background,
+  & #urlbar .urlbarView-background {
+    background-color: light-dark(#ffffff, #2c2f36) !important;
   }
 
   /* Keep arrow panels (Extensions, AppMenu, All-Tabs) and context menus on crisp neutral elevation
@@ -102,11 +121,15 @@
   }
 }
 
-/* Follow ATBC's detected page light/dark scheme cleanly for popups */
-:root[lwtheme][lwt-popup="light"] :is(panel[type="arrow"], #unified-extensions-panel, #appMenu-popup, #customizationui-widget-panel, menupopup) {
+/* Follow ATBC's detected page light/dark scheme cleanly for popups and expanded URL bar */
+:root[lwtheme][lwt-popup="light"] :is(panel[type="arrow"], #unified-extensions-panel, #appMenu-popup, #customizationui-widget-panel, menupopup),
+:root[lwtheme][lwt-toolbar-field-focus="light"] #urlbar:is([focused], [open], [popover-open]),
+:root[lwtheme]:not([lwt-toolbar-field-focus])[lwt-popup="light"] #urlbar:is([focused], [open], [popover-open]) {
   color-scheme: light !important;
 }
 
-:root[lwtheme][lwt-popup="dark"] :is(panel[type="arrow"], #unified-extensions-panel, #appMenu-popup, #customizationui-widget-panel, menupopup) {
+:root[lwtheme][lwt-popup="dark"] :is(panel[type="arrow"], #unified-extensions-panel, #appMenu-popup, #customizationui-widget-panel, menupopup),
+:root[lwtheme][lwt-toolbar-field-focus="dark"] #urlbar:is([focused], [open], [popover-open]),
+:root[lwtheme]:not([lwt-toolbar-field-focus])[lwt-popup="dark"] #urlbar:is([focused], [open], [popover-open]) {
   color-scheme: dark !important;
 }
