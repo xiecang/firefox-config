@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         V2EX Lite
 // @namespace    https://github.com/xiecang/firefox-config
-// @version      1.3.1
+// @version      1.3.2
 // @description  安静克制的零依赖 V2EX 增强：舒适头像尺寸、每日自动签到、OP 徽章、V2EX 记事本云同步用户标签（兼容原 V2Next `--用户标签--` 存储格式）、Imgur 第三方反代、楼中楼嵌套树（与官方共存）、Base64 一键解码
 // @author       xiecang
 // @match        https://v2ex.com/*
@@ -22,12 +22,12 @@
     const TAG_CACHE_TTL_MS = 5 * 60 * 1000;
 
     const DEFAULT_CFG = {
-        // "auto": 检测到官方楼中楼 DOM 时自动让位共存，否则启用轻量嵌套树；"nested": 强制嵌套；"flat": 关闭脚本嵌套
+        // "auto": 仅在原生平铺模式启用轻量嵌套树，检测到 V2EX 官方楼中楼时始终让位共存；"flat": 关闭脚本嵌套
         threadMode: "auto",
         // Imgur 第三方反代开关（false: 仅在原图加载失败时自动兜底；true: 主动替换）
         replaceImgur: false,
         imgurProxy: "https://images.weserv.nl/?url=",
-        // 舒适头像尺寸（列表 38px / 主楼 48px / 回复 36px / 嵌套回复 28px）
+        // 舒适头像尺寸（列表 38px / 主楼 48px / 平铺回复 36px / 嵌套回复 28px；官方楼中楼下仅润色圆角）
         comfortableAvatars: true
     };
 
@@ -61,6 +61,11 @@
     }
 
     const config = loadJson(CFG_KEY, DEFAULT_CFG);
+    // 迁移旧版遗留的 "nested"（强制叠加会破坏 V2EX 官方树状楼中楼的 position:relative 与连线坐标）
+    if (config.threadMode !== "auto" && config.threadMode !== "flat") {
+        config.threadMode = "auto";
+        saveJson(CFG_KEY, config);
+    }
     const cachedTagState = loadJson(TAG_CACHE_KEY, { noteId: "", tags: {}, updatedAt: 0 });
     let tagsNoteId = String(cachedTagState.noteId || "");
     let userTags = normalizeTagMap(cachedTagState.tags);
@@ -515,11 +520,11 @@
         }
     }
 
-    // 5. 检测是否已存在 V2EX 官方楼中楼（2026+ .reply-threads-d / .reply-threads-f 共存判断）
+    // 5. 检测是否已存在 V2EX 官方楼中楼（2026+ .reply-threads-d / .reply-threads-b / .reply-threads-f 共存判断）
     function hasOfficialThreadedReplies() {
         return Boolean(
             document.querySelector(
-                '.reply-threads:not(.reply-threads-off), .reply-threads-d, .reply-threads-f, .cell[data-depth], .reply-group, .reply_thread, .nested-replies, [data-reply-thread], .cell[id^="r_"] .cell[id^="r_"]'
+                '.reply-threads:not(.reply-threads-off), .reply-threads-d, .reply-threads-b, .reply-threads-f, .cell[data-depth], .reply-tree-join, .reply-tree-line, .reply-toggle, .reply-group, .reply_thread, .nested-replies, [data-reply-thread], .cell[id^="r_"] .cell[id^="r_"]'
             )
         );
     }
@@ -676,7 +681,8 @@
         if (topicBody) attachBase64Decoder(topicBody);
 
         const officialDetected = hasOfficialThreadedReplies();
-        if (config.threadMode === "nested" || (config.threadMode === "auto" && !officialDetected)) {
+        // 只要检测到官方楼中楼就绝不二次包裹，避免破坏官方 .reply-threads-d > .cell 的定位上下文与树状连线
+        if (!officialDetected && config.threadMode !== "flat") {
             buildNestedReplies(replies);
         }
     }
@@ -693,18 +699,15 @@
     function registerMenuCommands() {
         if (typeof GM_registerMenuCommand !== "function") return;
 
-        const modeCycle = ["auto", "nested", "flat"];
         const modeText = {
-            auto: "自动（与官方共存）",
-            nested: "强制开启",
-            flat: "关闭（原生平铺）"
+            auto: "自动（平铺嵌套 / 官方让位）",
+            flat: "关闭（始终使用原生布局）"
         };
 
         GM_registerMenuCommand(
             `楼中楼模式：${modeText[config.threadMode] || modeText.auto}`,
             () => {
-                const idx = modeCycle.indexOf(config.threadMode);
-                config.threadMode = modeCycle[(idx + 1) % modeCycle.length];
+                config.threadMode = config.threadMode === "flat" ? "auto" : "flat";
                 saveJson(CFG_KEY, config);
                 location.reload();
             }
