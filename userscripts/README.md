@@ -5,7 +5,7 @@
 | 脚本 | 核心功能 |
 | :--- | :--- |
 | [`video-speed-lite.user.js`](./video-speed-lite.user.js) | 常见视频站快捷键增强：`C`/`X`/`Z` 调速、`Shift+←/→` 快退/快进、`Shift+P` 画中画、`Shift+S` 视频帧截图 |
-| [`v2ex-lite.user.js`](./v2ex-lite.user.js) | V2EX 增强：舒适头像尺寸、每日自动签到、OP 徽章、无打扰用户标签（`Alt+点击` 用户名或悬停楼层右侧「标签」编辑）、Imgur 第三方反代、楼中楼嵌套树（自动与官方共存）、高赞原位柔和标注、Base64 一键解码；全部开关收纳在扩展菜单 |
+| [`v2ex-lite.user.js`](./v2ex-lite.user.js) | V2EX 增强：舒适头像尺寸、每日自动签到、OP 徽章、V2EX 记事本云同步用户标签（`Alt+点击` 用户名或悬停楼层右侧「标签」编辑，支持多标签）、Imgur 第三方反代、楼中楼嵌套树（自动与官方共存）、Base64 一键解码；全部开关收纳在扩展菜单 |
 | [`site-tweaks.user.js`](./site-tweaks.user.js) | 单站体验微调：Telegraph 图片防盗链修复、百度百科去水印原图与格式切换、常见图床高清原图直跳、Google 图片搜索尺寸角标 |
 
 ## 外部脚本清单（[`external-scripts.json`](./external-scripts.json)）
@@ -14,6 +14,7 @@
 
 当前默认声明：
 - **Bilibili-Evolved**：模块化 B 站界面与播放器增强，访问 B 站后在左侧悬浮面板按需勾选功能组件。
+- **AutoPager（自动无缝翻页）**：基于外置规则库的网页自动无缝翻页，覆盖搜索引擎、论坛、GitHub、V2EX 等常见站点。
 
 ## 安装方式
 

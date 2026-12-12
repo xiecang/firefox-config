@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         V2EX Lite
 // @namespace    https://github.com/xiecang/firefox-config
-// @version      1.2.0
-// @description  安静克制的零依赖 V2EX 增强：舒适头像尺寸、每日自动签到、OP 徽章、无打扰用户标签（Alt+点击或悬停编辑）、Imgur 第三方反代、楼中楼嵌套树（与官方共存），全部开关收纳于脚本管理器菜单
+// @version      1.3.1
+// @description  安静克制的零依赖 V2EX 增强：舒适头像尺寸、每日自动签到、OP 徽章、V2EX 记事本云同步用户标签（兼容原 V2Next `--用户标签--` 存储格式）、Imgur 第三方反代、楼中楼嵌套树（与官方共存）、Base64 一键解码
 // @author       xiecang
 // @match        https://v2ex.com/*
 // @match        https://www.v2ex.com/*
@@ -17,9 +17,9 @@
 
     const SIGN_KEY = "xc_v2ex_last_signin_date";
     const CFG_KEY = "xc_v2ex_lite_config";
-    const TAGS_KEY = "xc_v2ex_user_tags";
-    const TOP_REPLY_MIN_LIKES = 3;
-    const TOP_REPLY_LIMIT = 5;
+    const TAG_CACHE_KEY = "xc_v2ex_notes_tags_cache";
+    const TAG_PREFIX = "--用户标签--";
+    const TAG_CACHE_TTL_MS = 5 * 60 * 1000;
 
     const DEFAULT_CFG = {
         // "auto": 检测到官方楼中楼 DOM 时自动让位共存，否则启用轻量嵌套树；"nested": 强制嵌套；"flat": 关闭脚本嵌套
@@ -27,10 +27,8 @@
         // Imgur 第三方反代开关（false: 仅在原图加载失败时自动兜底；true: 主动替换）
         replaceImgur: false,
         imgurProxy: "https://images.weserv.nl/?url=",
-        // 舒适头像尺寸（参考 V2Next 比例：列表 38px / 主楼 48px / 回复 36px / 嵌套回复 28px）
-        comfortableAvatars: true,
-        // 是否在主楼下方展开高赞回复速览（默认关闭，仅在回复原位柔和标注，避免打断阅读）
-        showTopRepliesSummary: false
+        // 舒适头像尺寸（列表 38px / 主楼 48px / 回复 36px / 嵌套回复 28px）
+        comfortableAvatars: true
     };
 
     function loadJson(key, fallback) {
@@ -48,8 +46,32 @@
         } catch {}
     }
 
+    function normalizeTagMap(raw) {
+        const out = {};
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+        for (const [user, val] of Object.entries(raw)) {
+            const name = String(user).trim();
+            if (!name) continue;
+            const list = Array.isArray(val)
+                ? val.map(v => String(v).trim()).filter(Boolean)
+                : (typeof val === "string" && val.trim() ? [val.trim()] : []);
+            if (list.length) out[name] = Array.from(new Set(list));
+        }
+        return out;
+    }
+
     const config = loadJson(CFG_KEY, DEFAULT_CFG);
-    let userTags = loadJson(TAGS_KEY, {});
+    const cachedTagState = loadJson(TAG_CACHE_KEY, { noteId: "", tags: {}, updatedAt: 0 });
+    let tagsNoteId = String(cachedTagState.noteId || "");
+    let userTags = normalizeTagMap(cachedTagState.tags);
+
+    function persistTagCache() {
+        saveJson(TAG_CACHE_KEY, {
+            noteId: tagsNoteId,
+            tags: userTags,
+            updatedAt: Date.now()
+        });
+    }
 
     function injectStyles() {
         if (document.getElementById("xc-v2ex-lite-style")) return;
@@ -61,8 +83,6 @@
                 --xc-v2-op-fg: #1d4ed8;
                 --xc-v2-tag-bg: rgba(71, 85, 105, 0.11);
                 --xc-v2-tag-fg: #334155;
-                --xc-v2-top-bg: rgba(217, 119, 6, 0.055);
-                --xc-v2-top-fg: #92400e;
                 --xc-v2-thread-line: rgba(100, 116, 139, 0.22);
                 --xc-v2-decode-bg: rgba(15, 118, 110, 0.06);
                 --xc-v2-decode-fg: #115e59;
@@ -74,8 +94,6 @@
                 --xc-v2-op-fg: #93c5fd;
                 --xc-v2-tag-bg: rgba(148, 163, 184, 0.16);
                 --xc-v2-tag-fg: #cbd5e1;
-                --xc-v2-top-bg: rgba(245, 158, 11, 0.08);
-                --xc-v2-top-fg: #fbbf24;
                 --xc-v2-thread-line: rgba(148, 163, 184, 0.22);
                 --xc-v2-decode-bg: rgba(45, 212, 191, 0.09);
                 --xc-v2-decode-fg: #5eead4;
@@ -83,7 +101,7 @@
                 --xc-v2-toast-fg: #f8fafc;
             }
 
-            /* 1. 舒适头像尺寸（参考 V2Next 比例，克制留白） */
+            /* 1. 舒适头像尺寸（在官方树状楼中楼 .reply-threads:not(.reply-threads-off) 下仅润色圆角，不破坏官方连线坐标） */
             html.xc-v2-avatars .cell.item img.avatar {
                 width: 38px !important;
                 height: 38px !important;
@@ -105,15 +123,19 @@
                 object-fit: cover;
             }
             html.xc-v2-avatars .cell[id^="r_"] img.avatar {
+                border-radius: 6px;
+                object-fit: cover;
+            }
+            html.xc-v2-avatars .box:not(.reply-threads) > .cell[id^="r_"] img.avatar,
+            html.xc-v2-avatars .box.reply-threads-off > .cell[id^="r_"] img.avatar {
                 width: 36px !important;
                 height: 36px !important;
                 max-width: 36px !important;
                 max-height: 36px !important;
-                border-radius: 6px;
-                object-fit: cover;
                 display: block;
             }
-            html.xc-v2-avatars .cell[id^="r_"] > table > tbody > tr > td:first-child {
+            html.xc-v2-avatars .box:not(.reply-threads) > .cell[id^="r_"] > table > tbody > tr > td:first-child,
+            html.xc-v2-avatars .box.reply-threads-off > .cell[id^="r_"] > table > tbody > tr > td:first-child {
                 width: 42px !important;
             }
             html.xc-v2-avatars .xc-v2-nested .cell[id^="r_"] img.avatar {
@@ -122,6 +144,7 @@
                 max-width: 28px !important;
                 max-height: 28px !important;
                 border-radius: 5px;
+                display: block;
             }
             html.xc-v2-avatars .xc-v2-nested .cell[id^="r_"] > table > tbody > tr > td:first-child {
                 width: 34px !important;
@@ -139,6 +162,9 @@
                 background: var(--xc-v2-op-bg);
                 color: var(--xc-v2-op-fg);
                 vertical-align: baseline;
+            }
+            .xc-v2-user-tags {
+                display: inline;
             }
             .xc-v2-user-tag {
                 display: inline-block;
@@ -179,35 +205,30 @@
                 text-decoration: underline;
             }
 
-            /* 3. 高赞回复原位柔和标注（无粗边框、无卡片套卡片） */
-            .cell[id^="r_"].xc-v2-top-reply {
-                background: var(--xc-v2-top-bg);
-            }
-            .xc-v2-top-label {
-                margin-left: 6px;
-                font-size: 11px;
-                font-weight: 500;
-                color: var(--xc-v2-top-fg);
-            }
-
-            /* 4. 轻量楼中楼嵌套树（细导引线，无嵌套卡片盒） */
+            /* 3. 轻量楼中楼嵌套树（每层固定小缩进，细导引线，无嵌套卡片盒） */
             .xc-v2-nested {
                 margin-top: 6px;
                 padding-left: 12px;
                 border-left: 1px solid var(--xc-v2-thread-line);
+            }
+            .xc-v2-nested[data-depth="1"] {
+                margin-left: 20px;
+            }
+            .xc-v2-nested[data-depth="2"],
+            .xc-v2-nested[data-depth="3"] {
+                margin-left: 14px;
+            }
+            .xc-v2-nested[data-depth="4"] {
+                margin-left: 0;
+                padding-left: 8px;
             }
             .xc-v2-nested .cell[id^="r_"] {
                 border-bottom: none;
                 padding: 6px 0 4px 4px;
                 background: transparent;
             }
-            .xc-v2-nested .cell[id^="r_"].xc-v2-top-reply {
-                background: var(--xc-v2-top-bg);
-                padding-left: 8px;
-                border-radius: 4px;
-            }
 
-            /* 5. Base64 安静解码条 */
+            /* 4. Base64 安静解码条 */
             .xc-v2-decode {
                 margin-top: 6px;
                 padding: 4px 8px;
@@ -224,16 +245,7 @@
                 text-decoration: underline;
             }
 
-            /* 6. 可选高赞速览（原生 .box 风格，仅手动开启时显示） */
-            .xc-v2-summary {
-                margin-top: 12px;
-            }
-            .xc-v2-summary-row {
-                font-size: 13px;
-                line-height: 1.55;
-            }
-
-            /* 7. 轻量通知 */
+            /* 5. 轻量通知 */
             .xc-v2-toast {
                 position: fixed;
                 right: 18px;
@@ -272,6 +284,15 @@
         setTimeout(() => el.remove(), 2600);
     }
 
+    function parseHtml(html) {
+        return new DOMParser().parseFromString(html, "text/html");
+    }
+
+    function extractNoteId(url) {
+        const m = String(url || "").match(/\/notes\/(?:edit\/)?(\d+)/);
+        return m ? m[1] : "";
+    }
+
     // 1. 每日自动签到（每天限一次请求）
     async function autoDailySignin() {
         if (!isLoggedIn()) return;
@@ -296,7 +317,97 @@
         }
     }
 
-    // 2. Imgur 第三方反代（支持主动替换 + 加载失败自动兜底）
+    // 2. V2EX 记事本云同步用户标签（与原 V2Next `--用户标签--` 记事本格式完全兼容）
+    async function fetchTagNoteId() {
+        const res = await fetch("/notes", { credentials: "same-origin" });
+        if (!res.ok) return "";
+        const doc = parseHtml(await res.text());
+        const links = Array.from(doc.querySelectorAll("#Main .box .note_item_title a"));
+        const target = links.find(a => (a.textContent || "").includes(TAG_PREFIX));
+        return target ? extractNoteId(target.getAttribute("href")) : "";
+    }
+
+    async function fetchTagsFromNote(noteId) {
+        const res = await fetch(`/notes/edit/${noteId}`, { credentials: "same-origin" });
+        if (!res.ok) return null;
+        const doc = parseHtml(await res.text());
+        const editor = doc.querySelector(".note_editor");
+        const rawText = (editor?.value ?? editor?.textContent ?? "").trim();
+        if (!rawText || rawText === TAG_PREFIX) return {};
+        const idx = rawText.indexOf(TAG_PREFIX);
+        const jsonPart = idx >= 0 ? rawText.slice(idx + TAG_PREFIX.length).trim() : rawText;
+        if (!jsonPart) return {};
+        try {
+            return normalizeTagMap(JSON.parse(jsonPart));
+        } catch {
+            return null;
+        }
+    }
+
+    async function syncTagsFromNotes(force = false) {
+        if (!isLoggedIn()) return false;
+        if (!force && tagsNoteId && Date.now() - Number(cachedTagState.updatedAt || 0) < TAG_CACHE_TTL_MS) {
+            return true;
+        }
+        try {
+            const noteId = tagsNoteId || await fetchTagNoteId();
+            if (!noteId) return false;
+            tagsNoteId = noteId;
+            const remoteTags = await fetchTagsFromNote(noteId);
+            if (remoteTags !== null) {
+                userTags = remoteTags;
+                persistTagCache();
+                refreshAllUserTags();
+                return true;
+            }
+        } catch (err) {
+            console.warn("[V2EX Lite] 同步记事本用户标签失败:", err);
+        }
+        return false;
+    }
+
+    async function saveTagsToNotes(nextTags) {
+        if (!isLoggedIn()) {
+            showToast("请先登录 V2EX 以保存云端标签", true);
+            return false;
+        }
+        const cleaned = normalizeTagMap(nextTags);
+        const payload = TAG_PREFIX + JSON.stringify(cleaned);
+        try {
+            if (!tagsNoteId) {
+                tagsNoteId = await fetchTagNoteId();
+            }
+            if (!tagsNoteId) {
+                const form = new FormData();
+                form.append("content", payload);
+                form.append("parent_id", "0");
+                form.append("syntax", "0");
+                const created = await fetch("/notes/new", {
+                    method: "POST",
+                    body: form,
+                    credentials: "same-origin"
+                });
+                const newId = extractNoteId(created.url);
+                if (!created.ok || !newId) return false;
+                tagsNoteId = newId;
+                return true;
+            }
+            const form = new FormData();
+            form.append("content", payload);
+            form.append("syntax", "0");
+            const edited = await fetch(`/notes/edit/${tagsNoteId}`, {
+                method: "POST",
+                body: form,
+                credentials: "same-origin"
+            });
+            return edited.ok;
+        } catch (err) {
+            console.warn("[V2EX Lite] 保存记事本用户标签失败:", err);
+            return false;
+        }
+    }
+
+    // 3. Imgur 第三方反代（支持主动替换 + 加载失败自动兜底）
     function rewriteImgurImages(root = document) {
         const proxyPrefix = config.imgurProxy || DEFAULT_CFG.imgurProxy;
         const isImgur = url => /^https?:\/\/(?:i\.)?imgur\.com\//i.test(url);
@@ -320,43 +431,65 @@
         }
     }
 
-    // 3. 无打扰用户标签（仅对已标记用户显示标签；Alt+点击任意用户名或悬停楼层右侧「标签」进行编辑）
-    function promptEditUserTag(username) {
+    // 4. 无打扰用户标签（仅对已标记用户显示标签；Alt+点击用户名或悬停楼层右侧「标签」编辑，支持多标签逗号分隔）
+    async function promptEditUserTag(username) {
         if (!username) return;
-        const cur = userTags[username] || "";
-        const next = prompt(`为用户 @${username} 设置标签（留空删除）：`, cur);
+        const curList = userTags[username] || [];
+        const next = prompt(`为用户 @${username} 设置标签（多个标签用逗号分隔，留空删除）：`, curList.join(", "));
         if (next === null) return;
-        const trimmed = next.trim();
-        if (trimmed) userTags[username] = trimmed;
-        else delete userTags[username];
-        saveJson(TAGS_KEY, userTags);
+
+        const nextList = Array.from(new Set(
+            next.split(/[,，]/).map(s => s.trim()).filter(Boolean)
+        ));
+        const prevTags = { ...userTags };
+        const updatedTags = { ...userTags };
+        if (nextList.length) updatedTags[username] = nextList;
+        else delete updatedTags[username];
+
+        userTags = updatedTags;
         refreshAllUserTags(username);
+
+        const ok = await saveTagsToNotes(updatedTags);
+        if (ok) {
+            persistTagCache();
+            showToast(nextList.length ? `已同步 @${username} 的标签到 V2EX 记事本` : `已删除 @${username} 的标签`);
+        } else {
+            userTags = prevTags;
+            refreshAllUserTags(username);
+            showToast("保存到 V2EX 记事本失败，已还原", true);
+        }
     }
 
     function renderUserTag(anchorEl, username) {
         if (!anchorEl || !username) return;
-        const existing = anchorEl.parentElement?.querySelector(`.xc-v2-user-tag[data-user="${CSS.escape(username)}"]`);
-        const tagText = userTags[username] || "";
+        const existing = anchorEl.parentElement?.querySelector(`.xc-v2-user-tags[data-user="${CSS.escape(username)}"]`);
+        const tags = userTags[username] || [];
 
-        if (!tagText) {
+        if (!tags.length) {
             if (existing) existing.remove();
             return;
         }
 
-        let pill = existing;
-        if (!pill) {
-            pill = document.createElement("span");
+        let wrap = existing;
+        if (!wrap) {
+            wrap = document.createElement("span");
+            wrap.className = "xc-v2-user-tags";
+            wrap.dataset.user = username;
+            anchorEl.after(wrap);
+        }
+        wrap.textContent = "";
+        for (const tagText of tags) {
+            const pill = document.createElement("span");
             pill.className = "xc-v2-user-tag";
-            pill.dataset.user = username;
+            pill.textContent = tagText;
             pill.title = `点击编辑 @${username} 的标签`;
             pill.addEventListener("click", (e) => {
                 e.preventDefault();
                 e.stopPropagation();
                 promptEditUserTag(username);
             });
-            anchorEl.after(pill);
+            wrap.appendChild(pill);
         }
-        pill.textContent = tagText;
     }
 
     function bindAltClickTagging() {
@@ -382,16 +515,16 @@
         }
     }
 
-    // 4. 检测是否已存在 V2EX 官方楼中楼（与官方样式共存判断）
+    // 5. 检测是否已存在 V2EX 官方楼中楼（2026+ .reply-threads-d / .reply-threads-f 共存判断）
     function hasOfficialThreadedReplies() {
         return Boolean(
             document.querySelector(
-                '.reply_thread, .nested-replies, [data-reply-thread], [class*="thread-style"], [class*="reply-quote"], .cell[id^="r_"] .cell[id^="r_"]'
+                '.reply-threads:not(.reply-threads-off), .reply-threads-d, .reply-threads-f, .cell[data-depth], .reply-group, .reply_thread, .nested-replies, [data-reply-thread], .cell[id^="r_"] .cell[id^="r_"]'
             )
         );
     }
 
-    // 5. 轻量楼中楼嵌套树重构（按 #楼层号 与 @用户名 就近匹配父回复）
+    // 6. 轻量楼中楼嵌套树重构（按 #楼层号 与 @用户名 就近匹配父回复）
     function buildNestedReplies(replies) {
         if (!replies.length) return 0;
 
@@ -439,7 +572,7 @@
             if (!node.children.length) return;
             const wrap = document.createElement("div");
             wrap.className = "xc-v2-nested";
-            wrap.style.marginLeft = `${Math.min(depth, 4) * 18}px`;
+            wrap.dataset.depth = String(Math.min(depth, 4));
 
             for (const child of node.children) {
                 wrap.appendChild(child.cell);
@@ -504,7 +637,6 @@
         if (opLink && opName) renderUserTag(opLink, opName);
 
         const replies = Array.from(document.querySelectorAll('#Main .box .cell[id^="r_"]'));
-        const topReplies = [];
 
         for (const cell of replies) {
             const authorLink = cell.querySelector("strong a.dark");
@@ -512,8 +644,8 @@
             if (authorLink && author) {
                 renderUserTag(authorLink, author);
 
-                const fr = cell.querySelector(".fr");
-                if (fr && !fr.querySelector(".xc-v2-tag-action")) {
+                const rightControls = cell.querySelector(".fr") || cell.querySelector("span.no")?.parentElement;
+                if (rightControls && !rightControls.querySelector(".xc-v2-tag-action")) {
                     const action = document.createElement("button");
                     action.type = "button";
                     action.className = "xc-v2-tag-action";
@@ -524,31 +656,16 @@
                         e.stopPropagation();
                         promptEditUserTag(author);
                     });
-                    fr.prepend(action);
+                    rightControls.prepend(action);
                 }
             }
 
-            if (opName && author === opName) {
+            // V2EX 官方已自带 .badge.op 时不重复插入 OP 徽章
+            if (opName && author === opName && !cell.querySelector(".badge.op, .xc-v2-op-badge")) {
                 const badge = document.createElement("span");
                 badge.className = "xc-v2-op-badge";
                 badge.textContent = "OP";
                 cell.querySelector("strong")?.after(badge);
-            }
-
-            const likeSpan = cell.querySelector("span.small.fade");
-            const likeMatch = likeSpan?.textContent?.match(/(\d+)/);
-            const likes = likeMatch ? Number(likeMatch[1]) : 0;
-            if (likes >= TOP_REPLY_MIN_LIKES) {
-                cell.classList.add("xc-v2-top-reply");
-                if (likeSpan && !likeSpan.parentElement?.querySelector(".xc-v2-top-label")) {
-                    const topLabel = document.createElement("span");
-                    topLabel.className = "xc-v2-top-label";
-                    topLabel.textContent = "高赞";
-                    likeSpan.after(topLabel);
-                }
-                const floor = cell.querySelector("span.no")?.textContent?.trim() || "";
-                const content = cell.querySelector(".reply_content")?.textContent?.trim() || "";
-                topReplies.push({ id: cell.id, author, floor, likes, content });
             }
 
             const replyEl = cell.querySelector(".reply_content");
@@ -562,44 +679,17 @@
         if (config.threadMode === "nested" || (config.threadMode === "auto" && !officialDetected)) {
             buildNestedReplies(replies);
         }
-
-        const firstBox = document.querySelector("#Main > .box");
-        if (config.showTopRepliesSummary && topReplies.length > 0 && firstBox) {
-            topReplies.sort((a, b) => b.likes - a.likes);
-            const box = document.createElement("div");
-            box.className = "box xc-v2-summary";
-            const header = document.createElement("div");
-            header.className = "cell";
-            header.textContent = `高赞回复速览（≥${TOP_REPLY_MIN_LIKES} ♥）`;
-            header.style.fontWeight = "600";
-            box.appendChild(header);
-
-            for (const item of topReplies.slice(0, TOP_REPLY_LIMIT)) {
-                const row = document.createElement("div");
-                row.className = "cell xc-v2-summary-row";
-                const a = document.createElement("a");
-                a.href = `#${item.id}`;
-                a.textContent = `#${item.floor} ${item.author} (♥${item.likes})：`;
-                a.style.fontWeight = "600";
-                const text = document.createElement("span");
-                text.textContent = item.content.length > 140 ? `${item.content.slice(0, 140)}…` : item.content;
-                row.append(a, text);
-                box.appendChild(row);
-            }
-
-            firstBox.after(box);
-        }
     }
 
     function enhanceTopicList() {
         if (location.pathname.startsWith("/t/")) return;
         for (const a of document.querySelectorAll('.topic_info strong a[href^="/member/"]')) {
             const name = a.textContent?.trim();
-            if (name && userTags[name]) renderUserTag(a, name);
+            if (name && userTags[name]?.length) renderUserTag(a, name);
         }
     }
 
-    // 6. 所有设置收纳于 Violentmonkey / Tampermonkey 扩展菜单，不在帖子内插入控制栏
+    // 7. 所有设置收纳于 Violentmonkey / Tampermonkey 扩展菜单
     function registerMenuCommands() {
         if (typeof GM_registerMenuCommand !== "function") return;
 
@@ -640,31 +730,13 @@
         );
 
         GM_registerMenuCommand(
-            `高赞回复速览卡片：${config.showTopRepliesSummary ? "已开启" : "已关闭"}`,
-            () => {
-                config.showTopRepliesSummary = !config.showTopRepliesSummary;
-                saveJson(CFG_KEY, config);
-                location.reload();
-            }
-        );
-
-        GM_registerMenuCommand(
-            `管理用户标签（${Object.keys(userTags).length} 条 · JSON 导入/导出）`,
-            () => {
-                const current = JSON.stringify(userTags, null, 2);
-                const input = prompt("当前用户标签 JSON（可复制备份，或粘贴新 JSON 覆盖保存）：", current);
-                if (input === null) return;
-                try {
-                    const parsed = JSON.parse(input);
-                    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-                        userTags = parsed;
-                        saveJson(TAGS_KEY, userTags);
-                        refreshAllUserTags();
-                        showToast(`已保存 ${Object.keys(userTags).length} 条用户标签`);
-                    }
-                } catch {
-                    showToast("JSON 格式无效，未修改", true);
-                }
+            `同步云端用户标签（当前 ${Object.keys(userTags).length} 人 · V2EX 记事本）`,
+            async () => {
+                const ok = await syncTagsFromNotes(true);
+                showToast(
+                    ok ? `已从 V2EX 记事本同步 ${Object.keys(userTags).length} 位用户标签` : "未找到云端标签记事本或未登录",
+                    !ok
+                );
             }
         );
     }
@@ -676,4 +748,5 @@
     rewriteImgurImages();
     enhanceTopicPage();
     enhanceTopicList();
+    syncTagsFromNotes(false);
 })();
