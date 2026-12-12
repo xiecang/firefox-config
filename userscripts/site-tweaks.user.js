@@ -1,9 +1,10 @@
 // ==UserScript==
 // @name         Site Tweaks Lite
 // @namespace    https://github.com/xiecang/firefox-config
-// @version      1.0.0
+// @version      1.0.1
 // @description  自维护轻量单站小工具合集：Telegraph 反图片防盗链、百度百科无水印原图、常见图床原图直跳、Google 图片搜索显示尺寸
 // @author       xiecang
+// @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij4gPGRlZnM+IDxsaW5lYXJHcmFkaWVudCBpZD0iYmciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj4gPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzE0YjhhNiIvPiA8c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiMwZjc2NmUiLz4gPC9saW5lYXJHcmFkaWVudD4gPC9kZWZzPiA8cmVjdCB4PSIyIiB5PSIyIiB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHJ4PSIxNCIgZmlsbD0idXJsKCNiZykiLz4gPHJlY3QgeD0iMi41IiB5PSIyLjUiIHdpZHRoPSI1OSIgaGVpZ2h0PSI1OSIgcng9IjEzLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmZmZmZiIgc3Ryb2tlLW9wYWNpdHk9IjAuMTgiLz4gPHJlY3QgeD0iMTQiIHk9IjE4IiB3aWR0aD0iMzIiIGhlaWdodD0iMjgiIHJ4PSI1IiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS13aWR0aD0iMy40Ii8+IDxjaXJjbGUgY3g9IjIzLjUiIGN5PSIyNi41IiByPSIyLjgiIGZpbGw9IiNmZmZmZmYiLz4gPHBhdGggZD0iTTE2LjUgNDIuNWw4LjUtOC41IDUuNSA1LjUgNi41LTcgNi41IDEwSDE2LjV6IiBmaWxsPSIjZmZmZmZmIiBmaWxsLW9wYWNpdHk9IjAuOTIiLz4gPHBhdGggZD0iTTQ5IDExbDEuOCA0LjJMNTUgMTdsLTQuMiAxLjhMNDkgMjNsLTEuOC00LjJMNDMgMTdsNC4yLTEuOEw0OSAxMXoiIGZpbGw9IiNmZWYwOGEiLz4gPC9zdmc+
 // @match        https://telegra.ph/*
 // @match        https://*.telegra.ph/*
 // @match        https://baike.baidu.com/pic/*

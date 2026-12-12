@@ -1,9 +1,10 @@
 // ==UserScript==
 // @name         V2EX Lite
 // @namespace    https://github.com/xiecang/firefox-config
-// @version      1.3.2
+// @version      1.3.3
 // @description  安静克制的零依赖 V2EX 增强：舒适头像尺寸、每日自动签到、OP 徽章、V2EX 记事本云同步用户标签（兼容原 V2Next `--用户标签--` 存储格式）、Imgur 第三方反代、楼中楼嵌套树（与官方共存）、Base64 一键解码
 // @author       xiecang
+// @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij4gPGRlZnM+IDxsaW5lYXJHcmFkaWVudCBpZD0iYmciIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIj4gPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iI2ZmZmZmZiIvPiA8c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiNlYmVkZjAiLz4gPC9saW5lYXJHcmFkaWVudD4gPGxpbmVhckdyYWRpZW50IGlkPSJmZyIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiPiA8c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjMWQxZDFmIi8+IDxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzQ4NDg0YSIvPiA8L2xpbmVhckdyYWRpZW50PiA8L2RlZnM+IDxyZWN0IHg9IjIiIHk9IjIiIHdpZHRoPSI2MCIgaGVpZ2h0PSI2MCIgcng9IjE0IiBmaWxsPSJ1cmwoI2JnKSIvPiA8cmVjdCB4PSIyLjUiIHk9IjIuNSIgd2lkdGg9IjU5IiBoZWlnaHQ9IjU5IiByeD0iMTMuNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjY2ZkNGRjIi8+IDxwYXRoIGQ9Ik0xNi4yIDE2aDIxLjVjMS4xIDAgMi4xLjUgMi44IDEuM2wxMS4yIDEyLjZjMS4xIDEuMiAxLjEgMyAwIDQuMkw0MC41IDQ2LjdjLS43LjgtMS43IDEuMy0yLjggMS4zSDE2LjJjLTEgMC0xLjktLjgtMS45LTEuOVYzNmgyMC40bDMuOC00LTMuOC00SDE0LjNWMTcuOWMwLTEgLjktMS45IDEuOS0xLjl6IiBmaWxsPSJ1cmwoI2ZnKSIvPiA8L3N2Zz4=
 // @match        https://v2ex.com/*
 // @match        https://www.v2ex.com/*
 // @match        https://global.v2ex.com/*

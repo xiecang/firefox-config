@@ -1,9 +1,10 @@
 // ==UserScript==
 // @name         Video Speed Lite
 // @namespace    https://github.com/xiecang/firefox-config
-// @version      1.0.0
+// @version      1.0.1
 // @description  极简零卡顿 HTML5 视频快捷键（C/X/Z 调速、P 画中画、F 全屏、S 截图；零轮询、零 attachShadow、零跨标签存储广播，替代 549KB h5player）
 // @author       xiecang
+// @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij4gPGRlZnM+IDxsaW5lYXJHcmFkaWVudCBpZD0iYmciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj4gPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzYzNjZmMSIvPiA8c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiMyNTYzZWIiLz4gPC9saW5lYXJHcmFkaWVudD4gPC9kZWZzPiA8cmVjdCB4PSIyIiB5PSIyIiB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHJ4PSIxNCIgZmlsbD0idXJsKCNiZykiLz4gPHJlY3QgeD0iMi41IiB5PSIyLjUiIHdpZHRoPSI1OSIgaGVpZ2h0PSI1OSIgcng9IjEzLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmZmZmZiIgc3Ryb2tlLW9wYWNpdHk9IjAuMTgiLz4gPHBhdGggZD0iTTE2IDIxLjJjMC0xLjcgMS45LTIuNyAzLjMtMS44bDE0LjIgOS40YzEuMy44IDEuMyAyLjggMCAzLjZsLTE0LjIgOS40Yy0xLjQuOS0zLjMtLjEtMy4zLTEuOFYyMS4yeiIgZmlsbD0iI2ZmZmZmZiIgZmlsbC1vcGFjaXR5PSIwLjkyIi8+IDxwYXRoIGQ9Ik0zMy41IDIxLjJjMC0xLjcgMS45LTIuNyAzLjMtMS44TDUxIDI4LjhjMS4zLjggMS4zIDIuOCAwIDMuNmwtMTQuMiA5LjRjLTEuNC45LTMuMy0uMS0zLjMtMS44VjIxLjJ6IiBmaWxsPSIjZmZmZmZmIi8+IDwvc3ZnPg==
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
 // @match        https://*.bilibili.com/*
