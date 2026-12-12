@@ -447,3 +447,96 @@ test("shortcuts.uc.js matches by event.code (macOS Option safe), handles Alt+P/A
   h.winNode.dispatch("unload");
   assert.equal(h.winNode.listenerCount("keydown"), 0);
 });
+
+test("textLink.uc.js extracts plain-text URLs safely, opens background/foreground/current tabs, and cleans up on unload", () => {
+  const listeners = new Map();
+  const loadedScripts = [];
+  const openedLinks = [];
+  const savedUrls = [];
+
+  const h = createWindowHarness({
+    URL,
+    messageManager: {
+      addMessageListener(name, fn) {
+        listeners.set(name, fn);
+      },
+      removeMessageListener(name, fn) {
+        if (listeners.get(name) === fn) listeners.delete(name);
+      },
+      loadFrameScript(uri, allowDelayed) {
+        loadedScripts.push({ uri, allowDelayed });
+      }
+    },
+    PrivateBrowsingUtils: { isWindowPrivate: () => false },
+    openLinkIn(url, where, params) {
+      openedLinks.push({ url, where, params });
+    },
+    saveURL(url) {
+      savedUrls.push(url);
+    }
+  });
+  h.ctx.Services.scriptSecurityManager = {
+    createNullPrincipal: () => ({ isNullPrincipal: true })
+  };
+
+  const src = fs.readFileSync(path.join(JS_DIR, "textLink.uc.js"), "utf8");
+  vm.runInNewContext(src, h.ctx, { filename: "textLink.uc.js" });
+
+  assert.equal(loadedScripts.length, 1);
+  assert.equal(loadedScripts[0].allowDelayed, true);
+  assert.ok(listeners.has("xc_textlink:open"));
+
+  const { extractUrlAtOffset, normalizeCandidateUrl } = h.ctx.window.__xcTextLink;
+  assert.equal(
+    extractUrlAtOffset("请看 https://www.v2ex.com/t/1264097#reply28，谢谢", 12),
+    "https://www.v2ex.com/t/1264097#reply28"
+  );
+  assert.equal(
+    extractUrlAtOffset("wiki (https://en.wikipedia.org/wiki/Firefox_(browser)).", 20),
+    "https://en.wikipedia.org/wiki/Firefox_(browser)"
+  );
+  assert.equal(
+    extractUrlAtOffset("残缺协议补全：ttps://www.v2ex.com/t/1264095 或 hxxps://mozilla.org", 15),
+    "https://www.v2ex.com/t/1264095"
+  );
+  assert.equal(
+    extractUrlAtOffset("残缺协议补全：ttps://www.v2ex.com/t/1264095 或 hxxps://mozilla.org", 48),
+    "https://mozilla.org/"
+  );
+  assert.equal(normalizeCandidateUrl("ttps://github.com/xiecang/firefox-config"), "https://github.com/xiecang/firefox-config");
+  assert.equal(normalizeCandidateUrl("hxxp://example.com/a"), "http://example.com/a");
+  assert.equal(normalizeCandidateUrl("ｈｔｔｐｓ：／／example.com/test"), "https://example.com/test");
+  assert.equal(normalizeCandidateUrl("github.com/xiecang/firefox-config"), "https://github.com/xiecang/firefox-config");
+  // Must NOT false-trigger on code identifiers or unsafe protocols
+  assert.equal(normalizeCandidateUrl("obj.length"), null);
+  assert.equal(normalizeCandidateUrl("javascript:alert(1)"), null);
+
+  const onMsg = listeners.get("xc_textlink:open");
+  // Default double-click -> background tab
+  onMsg({ name: "xc_textlink:open", data: { url: "https://example.com/bg", shiftKey: false, ctrlKey: false, metaKey: false, altKey: false } });
+  assert.equal(openedLinks.at(-1).where, "tab");
+  assert.equal(openedLinks.at(-1).params.inBackground, true);
+  assert.equal(openedLinks.at(-1).params.noReferrer, true);
+
+  // Shift+double-click -> foreground tab
+  onMsg({ name: "xc_textlink:open", data: { url: "https://example.com/fg", shiftKey: true, ctrlKey: false, metaKey: false, altKey: false } });
+  assert.equal(openedLinks.at(-1).where, "tab");
+  assert.equal(openedLinks.at(-1).params.inBackground, false);
+
+  // Ctrl+double-click -> current tab
+  onMsg({ name: "xc_textlink:open", data: { url: "https://example.com/cur", shiftKey: false, ctrlKey: true, metaKey: false, altKey: false } });
+  assert.equal(openedLinks.at(-1).where, "current");
+
+  // Alt+double-click -> saveURL
+  onMsg({ name: "xc_textlink:open", data: { url: "https://example.com/file.zip", shiftKey: false, ctrlKey: false, metaKey: false, altKey: true } });
+  assert.deepEqual(savedUrls, ["https://example.com/file.zip"]);
+
+  // Rejects non-http(s)/ftp protocol on Chrome side too
+  const countBefore = openedLinks.length;
+  onMsg({ name: "xc_textlink:open", data: { url: "javascript:alert(1)" } });
+  assert.equal(openedLinks.length, countBefore);
+
+  // Unload cleans up message listener
+  h.winNode.dispatch("unload");
+  assert.equal(listeners.size, 0);
+});

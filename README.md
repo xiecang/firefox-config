@@ -136,6 +136,7 @@ You can turn individual features on or off in `about:config` without editing any
 | `chrome/JS/buttonEvents.uc.js` | Live sidebar pin (`📌`) toggle; middle-click address bar copies URL; right-click Reload bypasses cache; double-click sidebar header switches left/right side; context-menu View Image Info & Copy Link Text; tab `data-url` & deterministic `data-accent` sync for per-site rainbow pill tabs |
 | `chrome/JS/shortcuts.uc.js` | Lightweight zero-sandbox global keyboard shortcuts (see table below) |
 | `chrome/JS/MouseGestures.uc.js` | Right-drag mouse gestures & right-click + scroll wheel tab switching |
+| `chrome/JS/textLink.uc.js` | Double-click plain-text URLs to open in a background tab (`Shift` foreground, `Ctrl`/`Cmd` current tab, `Alt` save) |
 | `chrome/JS/privateTab.uc.js` | Open a single private tab inside a normal window |
 | `chrome/JS/BMMultiColumn.uc.js` | Multi-column bookmark menus |
 | `chrome/JS/BookmarkOpt.uc.js` | Faster bookmark adding/updating/copying & bookmarks bar toggle |
