@@ -65,6 +65,12 @@
     & .NavigationBar {
       padding: 4px 2px !important;
     }
+
+    /* Keep dark monochrome favicons (e.g. GitHub Light Mode on ATBC dark sidebar) legible;
+       white hairline halo is invisible on light surfaces and crisp on dark/black ATBC surfaces */
+    & .Tab .fav-icon {
+      filter: drop-shadow(0 0 1px rgb(255 255 255 / 0.72)) !important;
+    }
   }
 
   /* Pure icon-only mode when uc.tweak.sidebery-autohide collapses sidebar to 44px */

@@ -35,17 +35,10 @@
 }
 
 #TabsToolbar {
-  --tab-min-height: 29px !important;
-  --tab-margin-block: 4px !important;
-  --inline-tab-padding: 12px !important;
-  --uc-inline-pinned-tab-padding: 9px !important;
   --tab-border-radius: 999px !important;
-  --toolbarbutton-inner-padding: 5px !important;
-  --uc-toolbarbutton-inner-inline-padding: 6px !important;
   --toolbarbutton-border-radius: 999px !important;
   --tabs-navbar-shadow-size: 0px !important;
   --tab-shadow-max-size: 0 !important;
-  --uc-toolbarbutton-block-margin: 4px;
   --uc-toolbarbutton-tab-gap: 4px;
 
   padding-inline: 8px !important;
@@ -72,21 +65,6 @@
   & .toolbarbutton-1 > .toolbarbutton-icon,
   & .toolbarbutton-1 > .toolbarbutton-badge-stack {
     border-radius: var(--toolbarbutton-border-radius) !important;
-    padding: var(--toolbarbutton-inner-padding) var(--uc-toolbarbutton-inner-inline-padding) !important;
-    margin: var(--uc-toolbarbutton-block-margin) 0 !important;
-  }
-
-  & .toolbarbutton-1 > .toolbarbutton-icon {
-    width: calc(2 * var(--uc-toolbarbutton-inner-inline-padding) + 16px) !important;
-    height: calc(2 * var(--toolbarbutton-inner-padding) + 16px) !important;
-  }
-
-  & #tabs-newtab-button > .toolbarbutton-icon,
-  & #alltabs-button > .toolbarbutton-badge-stack,
-  & #tabbrowser-tabs[hasadjacentnewtabbutton][overflow] ~ #new-tab-button > .toolbarbutton-icon {
-    padding: var(--toolbarbutton-inner-padding) !important;
-    width: calc(2 * var(--toolbarbutton-inner-padding) + 16px) !important;
-    height: calc(2 * var(--toolbarbutton-inner-padding) + 16px) !important;
   }
 
   & #alltabs-button {
@@ -138,7 +116,6 @@
  * 3. Floating Pill Tabs (No Vertical Separators, No Concave Flares)
  * ----------------------------------------------------------------------------- */
 #tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab {
-  font-size: 12px !important;
   padding-inline: 2px !important;
   position: relative;
   z-index: 1;
@@ -180,18 +157,7 @@
   transition: transform 200ms cubic-bezier(0, 0.75, 0.25, 1) !important;
 }
 
-#tabbrowser-tabs[orient="horizontal"] .tab-content {
-  padding-inline: var(--inline-tab-padding) 8px !important;
-
-  &[pinned] {
-    padding-inline: var(--uc-inline-pinned-tab-padding) !important;
-  }
-}
-
 #tabbrowser-tabs[orient="horizontal"] .tab-close-button {
-  width: 18px !important;
-  height: 18px !important;
-  padding: 3px !important;
   border-radius: 999px !important;
   opacity: 0.65;
   transition: opacity 120ms ease, background-color 120ms ease !important;
@@ -209,10 +175,9 @@
   display: none !important;
 }
 
-/* Clean pill surface for all tabs */
+/* Clean pill surface for all tabs (preserves Firefox 161 native tab height) */
 #tabbrowser-tabs[orient="horizontal"] .tab-background {
   border-radius: var(--tab-border-radius) !important;
-  margin-block: var(--tab-margin-block) !important;
   margin-inline: 0 !important;
   border: 1.5px solid transparent !important;
   outline: none !important;
@@ -407,6 +372,11 @@
 
 .tab-icon-image[crashed] {
   display: none !important;
+}
+
+/* Keep dark monochrome favicons (e.g. GitHub Light Mode under ATBC dark tab bar) legible */
+#TabsToolbar[brighttext] .tab-icon-image {
+  filter: drop-shadow(0 0 1px rgb(255 255 255 / 0.72)) !important;
 }
 
 :root {

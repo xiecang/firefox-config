@@ -193,7 +193,7 @@ function createWindowHarness(overrides = {}) {
   };
 }
 
-test("buttonEvents.uc.js fixes Google search URL, urlbar auxclick copy dedup, aligns alltabs-button, SidebarController, null safety, and unload cleanup", () => {
+test("buttonEvents.uc.js fixes Google search URL, urlbar auxclick copy dedup, preserves alltabs-button position, SidebarController, null safety, and unload cleanup", () => {
   const widgetMoves = [];
   const h = createWindowHarness({
     CustomizableUI: {
@@ -221,7 +221,7 @@ test("buttonEvents.uc.js fixes Google search URL, urlbar auxclick copy dedup, al
   vm.runInNewContext(src, h.ctx, { filename: "buttonEvents.uc.js" });
 
   assert.ok(h.ctx.xcButtonEvents);
-  assert.deepEqual(widgetMoves, [{ id: "alltabs-button", area: "nav-bar", position: 8 }]);
+  assert.deepEqual(widgetMoves, []);
 
   // Sidebar pin toggle button created inside #sidebar-header and flips uc.tweak.sidebery-autohide live
   const pinBtn = sidebarHeader.children.find(c => c.id === "uc-sidebar-pin-button");

@@ -15,15 +15,15 @@ Pure full-bleed Bing daily wallpaper with no search box or shortcut clutter, pai
 
 ![Minimalist New Tab with sidebar closed](./images/overview_newtab.jpg)
 
-### 2. Horizontal Tabs, Containers & Iconized Menus (Sidebar Closed)
-Close the sidebar anytime to return to a clean horizontal tab bar with per-site color accents, Multi-Account Container badges, a softly rounded webpage frame, and crisp monochrome icons across menus and submenus.
+### 2. Nova Floating Rainbow Tabs & Adaptive Tab Bar Colour (Animated)
+Close the sidebar anytime to use Firefox 161's floating pill tabs enhanced with per-site deterministic rainbow gradient borders, smooth dark/light ATBC color morphing, and macOS native frosted-glass menus with full monochrome icons.
 
-![Sidebar closed showing horizontal tab bar, containers, and iconized App Menu](./images/overview_horizontal.png)
+![Animated preview of floating rainbow pill tabs and ATBC color transitions](./images/overview_tabs_atbc.gif)
 
-### 3. Sidebery Vertical Tabs (Auto-Hide ↔ Pinned)
-With Sidebery open, the sidebar automatically tucks into a clean icon-only strip with tightly grouped parent and child tabs—or click the pin button (`📌`) / press `Alt+S` anytime to keep it pinned open with the classic sidebar switcher menu.
+### 3. Sidebery Vertical Tabs: Auto-Hide ↔ Pinned (Animated)
+With Sidebery open, the sidebar tucks into a compact `44px` icon strip and expands smoothly on hover—or click the pin button (`📌`) / press `Alt+S` anytime to pin it open while syncing seamlessly with ATBC light and dark themes.
 
-![Sidebery auto-hide icon strip and pinned expanded mode comparison](./images/overview_sidebery.png)
+![Animated preview of Sidebery auto-hide icon strip and pinned expanded mode](./images/overview_sidebery.gif)
 
 ---
 
@@ -109,15 +109,6 @@ Ready-to-import presets are included in [`extensions/`](./extensions/) (detailed
 2. Even before importing, the icon-only auto-hide layout applies automatically via `chrome/css/sidebery-content.css`.
 3. Included quality-of-life actions: click the active tab again to jump back to your previous tab (**Tab Flip**), long-press left click to unload a tab and free memory, double-click to reload, and press **`Alt+S`** (or click `📌` in the sidebar header) anytime to pin or unpin the sidebar.
 
-<details>
-<summary><b>Optional Preview: With Adaptive Tab Bar Colour (ATBC) Installed</b></summary>
-
-If you also install **ATBC** and import `extensions/atbc/atbc_pref.json`, the toolbar, capsule address bar, and Sidebery smoothly adapt to each website's colors while keeping menus and popups clean and readable:
-
-![Optional Adaptive Tab Bar Colour preview](./images/overview_atbc.png)
-
-</details>
-
 ---
 
 ## Feature Switches (`about:config` / `user.js`)
@@ -142,7 +133,7 @@ You can turn individual features on or off in `about:config` without editing any
 
 | Script | What it adds |
 | :--- | :--- |
-| `chrome/JS/buttonEvents.uc.js` | Live sidebar pin (`📌`) toggle; aligns Search/All Tabs next to Private Tab; middle-click address bar copies URL; right-click Reload bypasses cache; double-click sidebar header switches left/right side; context-menu View Image Info & Copy Link Text; tab `data-url` sync for per-site colors |
+| `chrome/JS/buttonEvents.uc.js` | Live sidebar pin (`📌`) toggle; middle-click address bar copies URL; right-click Reload bypasses cache; double-click sidebar header switches left/right side; context-menu View Image Info & Copy Link Text; tab `data-url` & deterministic `data-accent` sync for per-site rainbow pill tabs |
 | `chrome/JS/shortcuts.uc.js` | Lightweight zero-sandbox global keyboard shortcuts (see table below) |
 | `chrome/JS/MouseGestures.uc.js` | Right-drag mouse gestures & right-click + scroll wheel tab switching |
 | `chrome/JS/privateTab.uc.js` | Open a single private tab inside a normal window |

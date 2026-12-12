@@ -62,6 +62,17 @@
   margin-inline: 1px !important;
 }
 
+/* Fix Firefox Multi-Account Containers icon turning invisible or lagging under ATBC:
+   use CSS alpha mask + background-color: currentColor so it repaints in lockstep
+   with live toolbar/ATBC contrast instead of @media (prefers-color-scheme) or SVG cache */
+#_testpilot-containers-browser-action .toolbarbutton-icon {
+  list-style-image: none !important;
+  width: 16px !important;
+  height: 16px !important;
+  background-color: currentColor !important;
+  mask: url("../icons/multiaccountcontainer.svg") center / 16px 16px no-repeat !important;
+}
+
 /* Circular Firefox Account avatar button */
 .browser-toolbar #fxa-toolbar-menu-button,
 .browser-toolbar #fxa-toolbar-menu-button > .toolbarbutton-badge-stack,

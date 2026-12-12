@@ -54,7 +54,6 @@
             this._lastUndoCloseAt = 0;
 
             this.urlbarEvents();
-            this.alignAllTabsButton();
             this.sidebarButtonEvents();
             this.sidebarHeaderEvents();
             this.sidebarPinToggle();
@@ -103,26 +102,6 @@
             };
             this._listen(urlbar, "auxclick", onMiddleClick, false);
             this._listen(urlbar, "click", onMiddleClick, false);
-        }
-
-        // 将「搜索和管理标签页」(#alltabs-button) 与「打开新的隐私标签」(#privateTab-button) 放在导航栏同一排且紧邻对齐
-        alignAllTabsButton() {
-            if (!location.href.startsWith("chrome://browser/content/browser.x")) return;
-            if (typeof CustomizableUI === "undefined") return;
-            try {
-                const allTabsPlacement = CustomizableUI.getPlacementOfWidget("alltabs-button");
-                if (!allTabsPlacement || allTabsPlacement.area !== CustomizableUI.AREA_TABSTRIP) return;
-                const privatePlacement = CustomizableUI.getPlacementOfWidget("privateTab-button");
-                if (privatePlacement && privatePlacement.area === CustomizableUI.AREA_NAVBAR) {
-                    CustomizableUI.addWidgetToArea(
-                        "alltabs-button",
-                        CustomizableUI.AREA_NAVBAR,
-                        privatePlacement.position + 1
-                    );
-                } else {
-                    CustomizableUI.addWidgetToArea("alltabs-button", CustomizableUI.AREA_NAVBAR);
-                }
-            } catch (ex) {}
         }
 
         // 左键「侧边栏」打开历史记录，右键打开书签

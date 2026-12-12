@@ -1,6 +1,9 @@
 /* =============================================================================
- * Modern Popups & Non-Native Context Menu Surfaces for Firefox 161+
- * Adapted from Edge-FrFox + Firefox-UI-Fix (Lepton)
+ * Modern Frosted-Glass Popups & Context Menus for Firefox 161+
+ * - macOS: preserves native NSVisualEffectView vibrancy (appearance: auto +
+ *   -moz-default-appearance: menupopup) on both context menus & arrow panels
+ *   while keeping full Gecko CSS iconization and row styling.
+ * - Windows / Linux: clean elevated rounded menu shell (Mica-aware on Win11).
  * ============================================================================= */
 
 /* Global border-radius polish */
@@ -12,120 +15,138 @@
 }
 
 :root {
-  --panel-separator-margin-2: 5px !important;
+  --panel-separator-margin-2: 4px !important;
   --panel-subview-body-padding: 6px 0 !important;
   --panel-separator-margin: var(--panel-separator-margin-2) 0 !important;
   --panel-border-radius: 10px !important;
   --arrowpanel-border-radius: 10px !important;
   --arrowpanel-background: light-dark(#ffffff, #2c2f36) !important;
   --arrowpanel-color: light-dark(#1a1d21, #f2f4f8) !important;
-  --arrowpanel-border-color: light-dark(rgb(0 0 0 / 0.09), rgb(255 255 255 / 0.12)) !important;
-  --arrowpanel-dimmed: light-dark(rgb(0 0 0 / 0.065), rgb(255 255 255 / 0.09)) !important;
-  --arrowpanel-dimmed-further: light-dark(rgb(0 0 0 / 0.11), rgb(255 255 255 / 0.15)) !important;
+  --arrowpanel-border-color: light-dark(rgb(0 0 0 / 0.09), rgb(255 255 255 / 0.13)) !important;
+  --arrowpanel-dimmed: light-dark(rgb(0 0 0 / 0.075), rgb(255 255 255 / 0.11)) !important;
+  --arrowpanel-dimmed-further: light-dark(rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.16)) !important;
 }
 
-menupopup,
-menupopup menuitem,
-menupopup menu,
-menupopup menuseparator,
-panel {
-  appearance: none !important;
-  min-width: 170px !important;
+/* -----------------------------------------------------------------------------
+ * 1. macOS Native Frosted-Glass Vibrancy (NSVisualEffectView)
+ *    Works with widget.macos.native-context-menus = false so menu.css icons,
+ *    item filtering, and custom entries all stay 100% functional.
+ * ----------------------------------------------------------------------------- */
+@media (-moz-platform: macos) {
+  :root {
+    --arrowpanel-background: light-dark(rgb(255 255 255 / 0.56), rgb(34 36 42 / 0.56)) !important;
+  }
+
+  /* Native macOS vibrancy on right-click menus, bookmark popups & submenus */
+  menupopup:not(.PanelUI-subView) {
+    appearance: auto !important;
+    -moz-default-appearance: menupopup !important;
+    background-color: Menu !important;
+    --panel-background-color: transparent !important;
+    --panel-border-color: transparent !important;
+    --panel-box-shadow: none !important;
+    --panel-box-shadow-margin: 0px !important;
+    --panel-text-color: light-dark(#181a1f, #f3f4f8) !important;
+    color: var(--panel-text-color) !important;
+    min-width: 176px !important;
+  }
+
+  menupopup:not(.PanelUI-subView) > .menupopup-arrowscrollbox,
+  menupopup:not(.PanelUI-subView) > .popup-internal-box {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 4px 0 !important;
+  }
+
+  /* Native macOS frosted vibrancy on arrow panels (AppMenu, Extensions, All-Tabs) */
+  :is(panel[type="arrow"], #appMenu-popup, #unified-extensions-panel, #customizationui-widget-panel) {
+    appearance: auto !important;
+    -moz-default-appearance: menupopup !important;
+    background-color: Menu !important;
+    --panel-background-color: var(--arrowpanel-background) !important;
+    --panel-text-color: var(--arrowpanel-color) !important;
+    --panel-border-color: var(--arrowpanel-border-color) !important;
+  }
 }
 
-menupopup,
-panel {
-  --menu-border-radius: 10px;
-  --menu-border: 1px solid var(--arrowpanel-border-color);
-  --menu-shadow:
-    0 10px 26px light-dark(rgb(0 0 0 / 0.15), rgb(0 0 0 / 0.48)),
-    0 2px 6px light-dark(rgb(0 0 0 / 0.07), rgb(0 0 0 / 0.28));
+/* -----------------------------------------------------------------------------
+ * 2. Windows / Linux Non-Native Rounded Menu Shell
+ * ----------------------------------------------------------------------------- */
+@media not (-moz-platform: macos) {
+  menupopup,
+  menupopup menuitem,
+  menupopup menu,
+  menupopup menuseparator,
+  panel {
+    appearance: none !important;
+    min-width: 170px !important;
+  }
+
+  menupopup,
+  panel {
+    --menu-border-radius: 10px;
+    --menu-border: 1px solid var(--arrowpanel-border-color);
+    --menu-shadow:
+      0 10px 26px light-dark(rgb(0 0 0 / 0.15), rgb(0 0 0 / 0.48)),
+      0 2px 6px light-dark(rgb(0 0 0 / 0.07), rgb(0 0 0 / 0.28));
+  }
+
+  menupopup,
+  panel[type="autocomplete-richlistbox"],
+  menulist > menupopup > menucaption {
+    -moz-window-shadow: none !important;
+    background: 0 !important;
+    border: 0 !important;
+    box-sizing: content-box !important;
+    color: inherit !important;
+  }
+
+  menupopup {
+    padding: 4px 14px 22px !important;
+    margin: -6px -14px -18px !important;
+  }
+
+  menubar menupopup {
+    padding: 1px 8px 20px !important;
+    margin: -1px -4px -16px !important;
+  }
+
+  panel[type="autocomplete-richlistbox"],
+  .bookmark-item:not(menu) > menupopup[placespopup] {
+    padding: 1px 14px 18px !important;
+    margin: -6px -14px 0 !important;
+  }
+
+  .popup-internal-box,
+  #PopupSearchAutoComplete > *,
+  .menupopup-arrowscrollbox {
+    background: var(--arrowpanel-background) !important;
+    color: var(--arrowpanel-color) !important;
+  }
+
+  .menupopup-arrowscrollbox,
+  .popup-internal-box,
+  #PopupAutoComplete > .autocomplete-richlistbox {
+    border-radius: var(--menu-border-radius) !important;
+    border: var(--menu-border) !important;
+    box-shadow: var(--menu-shadow) !important;
+    padding: 5px 0 !important;
+  }
+
+  .panel-arrowcontent > .popup-internal-box {
+    background: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    border: 0 !important;
+  }
 }
 
-menupopup,
-panel[type="autocomplete-richlistbox"],
-menulist > menupopup > menucaption {
-  -moz-window-shadow: none !important;
-  background: 0 !important;
-  border: 0 !important;
-  box-sizing: content-box !important;
-  color: inherit !important;
-}
-
+/* -----------------------------------------------------------------------------
+ * 3. Shared Menu Rows, Separators & Icon Alignment (macOS + Windows + Linux)
+ * ----------------------------------------------------------------------------- */
 menucaption {
-  padding-inline: 16px !important;
-}
-
-menupopup {
-  padding: 11px 14px 18px !important;
-  margin: -19px -14px 0 !important;
-}
-
-/* Align with textbox / bookmark button without overlapping */
-panel[type="autocomplete-richlistbox"],
-.bookmark-item:not(menu) > menupopup[placespopup] {
-  padding: 1px 14px 18px !important;
-  margin: -6px -14px 0 !important;
-}
-
-.panel-arrowcontent {
-  background: 0 !important;
-  padding: 0 !important;
-  box-shadow: none !important;
-  font: -moz-pull-down-menu !important;
-  border: 0 !important;
-}
-
-.popup-internal-box,
-#PopupSearchAutoComplete > *,
-.menupopup-arrowscrollbox {
-  background: var(--arrowpanel-background) !important;
-  color: var(--arrowpanel-color) !important;
-}
-
-.menupopup-arrowscrollbox,
-.popup-internal-box,
-#PopupAutoComplete > .autocomplete-richlistbox {
-  border-radius: var(--menu-border-radius) !important;
-  border: var(--menu-border) !important;
-  padding: 5px 0 !important;
-}
-
-.popup-internal-box,
-.menupopup-arrowscrollbox {
-  box-shadow: var(--menu-shadow) !important;
-}
-
-#PopupSearchAutoComplete > * {
-  border-radius: 0 !important;
-}
-
-#PopupSearchAutoComplete > :first-child {
-  border-radius: 6px 6px 0 0 !important;
-}
-
-#PopupSearchAutoComplete > :last-child {
-  border-radius: 0 0 6px 6px !important;
-}
-
-panel[type="autocomplete-richlistbox"] > .autocomplete-richlistbox {
-  box-shadow: var(--menu-shadow) !important;
-  border: var(--menu-border) !important;
-}
-
-#PopupSearchAutoComplete > .autocomplete-richlistbox {
-  box-shadow: none !important;
-}
-
-#PopupSearchAutoComplete {
-  filter: drop-shadow(0 8px 12px rgb(0 0 0 / 0.2)) !important;
-}
-
-.panel-arrowcontent > .popup-internal-box {
-  background: 0 !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-  border: 0 !important;
+  padding-inline: 14px !important;
 }
 
 [part="innerbox"] {
@@ -135,30 +156,31 @@ panel[type="autocomplete-richlistbox"] > .autocomplete-richlistbox {
 
 /* Inset modern separators */
 menupopup menuseparator {
-  margin: 5px 10px !important;
+  margin: 4px 10px !important;
   padding: 0 !important;
   height: 1px !important;
   background: none !important;
   border-top: 1px solid currentColor !important;
-  opacity: 0.12 !important;
+  opacity: 0.13 !important;
 }
 
 menupopup menuseparator::before {
   display: none !important;
 }
 
-/* Rounded modern menu rows */
+/* Crisp rounded menu rows */
 menupopup menuitem,
 menupopup menu,
 .autocomplete-richlistitem {
-  min-height: 30px !important;
+  appearance: none !important;
+  min-height: 27px !important;
   padding: 0 10px !important;
   margin-inline: 5px !important;
   border-radius: 6px !important;
   border: 0 !important;
   color: inherit !important;
   fill-opacity: initial !important;
-  transition: background-color 100ms ease !important;
+  transition: background-color 90ms ease !important;
 }
 
 .autocomplete-richlistitem[selected] {
@@ -207,49 +229,4 @@ scrollbox[orient="vertical"] {
   appearance: none !important;
   padding-inline: 0 !important;
   margin-inline: 0 !important;
-}
-
-/* Modern non-native context menu shell (Firefox 124–161+) */
-@media not -moz-pref("uc.tweak.revert-context-menu") {
-  menupopup:not(.PanelUI-subView),
-  menupopup:not(.PanelUI-subView) menuitem,
-  menupopup:not(.PanelUI-subView) menu,
-  menupopup:not(.PanelUI-subView) menuseparator,
-  panel:not([type="autocomplete-richlistbox"]) {
-    appearance: none !important;
-  }
-
-  :is(menupopup, panel):where(:not([type="arrow"])) {
-    --panel-background-color: var(--arrowpanel-background) !important;
-    --panel-text-color: var(--arrowpanel-color) !important;
-    --panel-padding: inherit !important;
-    --panel-border-radius: var(--menu-border-radius) !important;
-    --panel-border-color: var(--arrowpanel-border-color) !important;
-  }
-
-  menupopup:not(.PanelUI-subView),
-  menulist > menupopup:not(.PanelUI-subView) > menucaption {
-    -moz-window-shadow: none !important;
-    background: 0 !important;
-    border: 0 !important;
-    color: var(--panel-text-color) !important;
-  }
-
-  .popup-internal-box,
-  .menupopup-arrowscrollbox {
-    background: var(--panel-background-color) !important;
-    border: 1px solid var(--panel-border-color) !important;
-  }
-
-  /* Leave space for crisp drop shadow */
-  menupopup:not(.PanelUI-subView) {
-    padding: 4px 14px 22px !important;
-    margin: -6px -14px -18px !important;
-  }
-
-  /* Trim top shadow under menubar items */
-  menubar menupopup {
-    padding: 1px 8px 20px !important;
-    margin: -1px -4px -16px !important;
-  }
 }

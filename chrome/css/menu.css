@@ -938,9 +938,11 @@ menuitem[anonid="paste-and-go"] {
 /* Paint --menuitem-image on the menuitem/menu itself at the exact 10px icon slot (immune to broken-image borders) */
 :not(menu, menulist, #ContentSelectDropdown, #context-navigation) > menupopup:not(.in-menulist, [placespopup="true"]) > :is(menuitem, menu):not(.menuitem-iconic, .menu-iconic, [image], [checked]:not([checked="false"]), [selected="true"]):not(:has(> .menu-icon[srcset])),
 :is(#contentAreaContextMenu, #tabContextMenu, #toolbar-context-menu, #placesContext, #downloadsContextMenu, #sidebarMenu-popup, #new-tab-button-popup) menupopup:not([placespopup="true"]) > :is(menuitem, menu):not(.menuitem-iconic, .menu-iconic, [image], [checked]:not([checked="false"]), [selected="true"]):not(:has(> .menu-icon[srcset])) {
-    -moz-context-properties: fill, fill-opacity !important;
+    -moz-context-properties: fill, fill-opacity, stroke, stroke-opacity !important;
     fill: currentColor !important;
+    stroke: currentColor !important;
     fill-opacity: 0.85 !important;
+    stroke-opacity: 0.85 !important;
     background-image: var(--menuitem-image, none) !important;
     background-size: 16px 16px !important;
     background-position: 10px center !important;
@@ -2094,6 +2096,96 @@ menuitem[command="Browser:OpenAboutContainers"] {
 
 #unified-extensions-panel .unified-extensions-item-message {
     display: none !important;
+}
+
+/* =============================================================================
+ * Firefox 161+ Context / Tab / Bookmark Menu Missing Icon Completion
+ * ============================================================================= */
+#context-copyphone,
+#context-pdfjs-copy-page,
+#uc-context-copy-link-text {
+    --menuitem-image: url("chrome://global/skin/icons/edit-copy.svg");
+}
+
+#context-pdfjs-cut-page {
+    --menuitem-image: url("chrome://browser/skin/edit-cut.svg");
+}
+
+#context-pdfjs-delete-page,
+#context-remove-highlight,
+#placesContext_removeTag {
+    --menuitem-image: url("chrome://global/skin/icons/delete.svg");
+}
+
+#context-pdfjs-save-page {
+    --menuitem-image: url("chrome://browser/skin/save.svg");
+}
+
+#context-pdfjs-select-all {
+    --menuitem-image: url("../icons/select-all-on.svg");
+}
+
+#context-visual-search {
+    --menuitem-image: url("chrome://global/skin/icons/search-glass.svg");
+}
+
+#context-reveal-password {
+    --menuitem-image: url("chrome://browser/skin/login.svg");
+}
+
+#context-turn-on-highlight-menu {
+    --menuitem-image: url("chrome://global/skin/icons/highlights.svg");
+}
+
+#uc-context-view-image-info {
+    --menuitem-image: url("chrome://global/skin/icons/info.svg");
+}
+
+#context_addTabToGroup,
+#context_addTabToGroupNewGroup,
+#context_addTabToSavedGroup {
+    --menuitem-image: url("chrome://browser/skin/tabbrowser/tab-groups.svg");
+}
+
+#context_ungroupSplitView {
+    --menuitem-image: url("chrome://browser/skin/tab.svg");
+}
+
+#context_playTab,
+#context_playSelectedTabs {
+    --menuitem-image: url("chrome://global/skin/media/play-fill.svg");
+}
+
+#context_editNote {
+    --menuitem-image: url("chrome://global/skin/icons/edit.svg");
+}
+
+#context_shareSelectedTabs,
+#contentsharing_sharefolder {
+    --menuitem-image: url("chrome://browser/skin/share.svg");
+}
+
+#context_fullscreenAutohide {
+    --menuitem-image: url("chrome://browser/skin/fullscreen.svg");
+}
+
+#context_fullscreenExit {
+    --menuitem-image: url("chrome://browser/skin/fullscreen-exit.svg");
+}
+
+#context-create-aitab,
+#context_createAITab,
+#context_askChatSummarize {
+    --menuitem-image: url("../icons/chat-sparkle.svg");
+}
+
+#toggleTabPrivateState,
+#openLinkInPrivateTab,
+#openPrivate,
+#openAllPrivate,
+#openAllLinksPrivate,
+#menu_newPrivateTab {
+    --menuitem-image: url("chrome://browser/skin/privateBrowsing.svg");
 }
 
 

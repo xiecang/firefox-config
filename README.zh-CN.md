@@ -15,15 +15,15 @@
 
 ![关闭侧边栏与默认极简新标签页](./images/overview_newtab.jpg)
 
-### 2. 水平标签栏、多账号容器与精致菜单图标（关闭侧边栏）
-随时关闭侧边栏即可自动切回现代水平标签栏：不同网站自带专属色调、多账号容器（Multi-Account Containers）身份清晰区分、网页外框带有柔和圆角，且主菜单与右键子菜单均配有统一精致的单色图标。
+### 2. 悬浮彩虹胶囊标签与 ATBC 动态变色（动图）
+关闭侧边栏即可使用 Firefox 161 原生 Nova 悬浮胶囊标签，叠加全站确定性彩虹渐变描边、ATBC 随网页明暗平滑变色，以及保留 macOS 原生毛玻璃质感的图标化菜单。
 
-![关闭侧边栏后的现代水平标签栏、多账号容器与图标化主菜单](./images/overview_horizontal.png)
+![悬浮彩虹胶囊标签与 ATBC 明暗动态变色预览](./images/overview_tabs_atbc.gif)
 
-### 3. Sidebery 垂直标签栏（自动隐藏 ↔ 图钉固定）
-开启 Sidebery 后会自动收起为清爽的纯图标窄条，父子标签紧凑成组、移入平滑展开；点击顶栏图钉按钮（`📌`）或按 **`Alt+S`** 即可随时切换为固定展开态，并保留经典侧栏顶部切换下拉菜单。
+### 3. Sidebery 垂直标签栏：自动隐藏 ↔ 图钉固定（动图）
+开启 Sidebery 后自动收起为 `44px` 纯图标窄条、移入平滑展开；点击顶栏图钉按钮（`📌`）或按 **`Alt+S`** 随时切换固定展开态，并与 ATBC 明暗主题实时联动。
 
-![Sidebery 纯图标自动隐藏与图钉固定展开对比](./images/overview_sidebery.png)
+![Sidebery 自动隐藏与图钉固定展开动态预览](./images/overview_sidebery.gif)
 
 ---
 
@@ -109,15 +109,6 @@ node scripts/deploy.mjs --program --clear-cache --restart
 2. 即使不手动导入，纯图标收起样式也已通过 `chrome/css/sidebery-content.css` 开箱自动生效。
 3. 内置高频交互：再次点击当前标签直接回到上次浏览的标签（**Tab Flip**）、长按左键卸载标签省内存、双击标签刷新、按 **`Alt+S`**（或点侧栏顶栏 `📌`）随时切换固定与自动隐藏。
 
-<details>
-<summary><b>可选效果预览：配合 Adaptive Tab Bar Colour (ATBC) 使用</b></summary>
-
-如果按需额外安装 **ATBC** 并导入 `extensions/atbc/atbc_pref.json`，工具栏、胶囊地址栏与 Sidebery 会随网页主色平滑变化，同时保持弹出菜单清爽可读：
-
-![可选扩展 ATBC 随网页变色效果预览](./images/overview_atbc.png)
-
-</details>
-
 ---
 
 ## 常用功能开关（`about:config` / `user.js`）
@@ -142,7 +133,7 @@ node scripts/deploy.mjs --program --clear-cache --restart
 
 | 脚本 | 说明 |
 | :--- | :--- |
-| `chrome/JS/buttonEvents.uc.js` | 侧栏顶栏 `📌` 一键固定切换；右上角「搜索和管理标签页」与隐私标签同排对齐；中键地址栏复制网址；右键刷新跳过缓存；双击侧栏标题栏切换左右停靠；右键「查看图像信息」与「复制链接文字」；同步标签 `data-url` 驱动按站点彩虹配色 |
+| `chrome/JS/buttonEvents.uc.js` | 侧栏顶栏 `📌` 一键固定切换；中键地址栏复制网址；右键刷新跳过缓存；双击侧栏标题栏切换左右停靠；右键「查看图像信息」与「复制链接文字」；同步标签 `data-url` 与站点色槽 `data-accent` 驱动全站彩虹胶囊配色 |
 | `chrome/JS/shortcuts.uc.js` | 零沙盒、零 IPC 轻量全局快捷键（见下表） |
 | `chrome/JS/MouseGestures.uc.js` | 右键拖拽鼠标手势与右键滚轮切换标签 |
 | `chrome/JS/privateTab.uc.js` | 在普通窗口内直接打开单个隐私标签页 |

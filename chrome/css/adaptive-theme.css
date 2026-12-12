@@ -101,17 +101,36 @@
     background-color: light-dark(#ffffff, #2c2f36) !important;
   }
 
-  /* Keep arrow panels (Extensions, AppMenu, All-Tabs) and context menus on crisp neutral elevation
-     instead of ATBC's muddy darkened gray popup tint */
-  & :is(panel[type="arrow"], #unified-extensions-panel, #appMenu-popup, #customizationui-widget-panel, menupopup) {
+  /* Keep arrow panels & context menus clean under ATBC:
+     - macOS preserves native frosted vibrancy (translucent panels, transparent menupopup)
+     - Windows / Linux keeps crisp opaque neutral elevation */
+  & :is(panel[type="arrow"], #unified-extensions-panel, #appMenu-popup, #customizationui-widget-panel) {
     --arrowpanel-background: light-dark(#ffffff, #2c2f36) !important;
     --panel-background-color: light-dark(#ffffff, #2c2f36) !important;
     --arrowpanel-color: light-dark(#1a1d21, #f2f4f8) !important;
     --panel-text-color: light-dark(#1a1d21, #f2f4f8) !important;
-    --arrowpanel-border-color: light-dark(rgb(0 0 0 / 0.09), rgb(255 255 255 / 0.12)) !important;
-    --panel-border-color: light-dark(rgb(0 0 0 / 0.09), rgb(255 255 255 / 0.12)) !important;
-    --arrowpanel-dimmed: light-dark(rgb(0 0 0 / 0.065), rgb(255 255 255 / 0.09)) !important;
-    --arrowpanel-dimmed-further: light-dark(rgb(0 0 0 / 0.11), rgb(255 255 255 / 0.15)) !important;
+    --arrowpanel-border-color: light-dark(rgb(0 0 0 / 0.09), rgb(255 255 255 / 0.13)) !important;
+    --panel-border-color: light-dark(rgb(0 0 0 / 0.09), rgb(255 255 255 / 0.13)) !important;
+    --arrowpanel-dimmed: light-dark(rgb(0 0 0 / 0.075), rgb(255 255 255 / 0.11)) !important;
+    --arrowpanel-dimmed-further: light-dark(rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.16)) !important;
+
+    @media (-moz-platform: macos) {
+      --arrowpanel-background: light-dark(rgb(255 255 255 / 0.56), rgb(34 36 42 / 0.56)) !important;
+      --panel-background-color: light-dark(rgb(255 255 255 / 0.56), rgb(34 36 42 / 0.56)) !important;
+    }
+  }
+
+  & menupopup:not(.PanelUI-subView) {
+    --arrowpanel-color: light-dark(#1a1d21, #f2f4f8) !important;
+    --panel-text-color: light-dark(#1a1d21, #f2f4f8) !important;
+    --arrowpanel-dimmed: light-dark(rgb(0 0 0 / 0.075), rgb(255 255 255 / 0.11)) !important;
+
+    @media not (-moz-platform: macos) {
+      --arrowpanel-background: light-dark(#ffffff, #2c2f36) !important;
+      --panel-background-color: light-dark(#ffffff, #2c2f36) !important;
+      --arrowpanel-border-color: light-dark(rgb(0 0 0 / 0.09), rgb(255 255 255 / 0.13)) !important;
+      --panel-border-color: light-dark(rgb(0 0 0 / 0.09), rgb(255 255 255 / 0.13)) !important;
+    }
   }
 }
 

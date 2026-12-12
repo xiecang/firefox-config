@@ -6,3 +6,34 @@
 
 /** Sidebery Collapsed Icon-Only & ATBC Styles *********************************/
 @import url("css/sidebery-content.css");
+
+/** Complete Missing Icons in about:addons Popover Menus (Firefox 161 Nova) ****/
+@-moz-document url-prefix("about:addons") {
+  panel-item[action="preferences"]::part(button) {
+    background-image: url("chrome://global/skin/icons/settings.svg");
+  }
+
+  panel-item[action="expand"]::part(button) {
+    background-image: url("chrome://mozapps/skin/extensions/extension.svg");
+  }
+
+  panel-item[action="check-for-updates"]::part(button) {
+    background-image: url("chrome://global/skin/icons/update-icon.svg");
+  }
+
+  panel-item[action="view-recent-updates"]::part(button) {
+    background-image: url("chrome://browser/skin/history.svg");
+  }
+
+  panel-item[action="install-from-file"]::part(button) {
+    background-image: url("chrome://global/skin/icons/folder.svg");
+  }
+
+  panel-item[action="debug-addons"]::part(button) {
+    background-image: url("chrome://global/skin/icons/developer.svg");
+  }
+
+  panel-item[action="manage-shortcuts"]::part(button) {
+    background-image: url("chrome://global/skin/icons/edit.svg");
+  }
+}
