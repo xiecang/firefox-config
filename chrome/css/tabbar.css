@@ -1,41 +1,31 @@
 /* =============================================================================
- * Modern Edge-Frfox Tab Bar + Per-Site Brand Accent for Firefox 161+
- * Seamless flow into #nav-bar via --toolbar-bgcolor + pure-CSS concave flares
+ * Firefox 161+ Native Nova Floating Pill Tab Bar + Per-Site Rainbow Accent
+ * Clean pill tabs (no vertical separators, no concave flares) that pair
+ * natively with Adaptive Tab Bar Colour (ATBC) and Multi-Account Containers.
  * ============================================================================= */
 
 /* -----------------------------------------------------------------------------
- * 1. Core Tokens & Layout Metrics
+ * 1. Core Tokens & Compact Nova Metrics
  * ----------------------------------------------------------------------------- */
 :root {
-  /* Extra breathing room above tabs (shared contract with tweaks/hide-tabs-bar.css) */
-  --uc-tab-top-margin: 6px !important;
-
-  &[inFullscreen],
-  &:not([customtitlebar]) {
-    --uc-tab-top-margin: 0px !important;
-  }
-
-  /* Collapse top gap on maximized Windows / active menubar */
-  @media not (-moz-platform: macos) {
-    &[sizemode="maximized"],
-    &:has(#toolbar-menubar:not([inactive])) {
-      --uc-tab-top-margin: 0px !important;
-    }
-  }
+  /* Shared contract with tweaks/hide-tabs-bar.css */
+  --uc-tab-top-margin: 0px !important;
+  --uc-tab-pill-bg: light-dark(#ffffff, #2c2f36);
+  --uc-brand-tint: 7%;
 }
 
-/* Refined modern neutral surfaces on default (non-lwtheme) theme */
+/* Refined neutral surfaces when no custom/ATBC [lwtheme] is active */
 :root:not([lwtheme]) {
-  --lwt-accent-color: light-dark(#e6e9ee, #1b1c1f) !important;
-  --lwt-accent-color-inactive: light-dark(#eef0f4, #222327) !important;
+  --lwt-accent-color: light-dark(#f2f4f8, #1b1d21) !important;
+  --lwt-accent-color-inactive: light-dark(#f6f7fa, #222429) !important;
   --toolbox-background-color: var(--lwt-accent-color) !important;
   --toolbox-background-color-inactive: var(--lwt-accent-color-inactive) !important;
-  --toolbar-bgcolor: light-dark(#ffffff, #2b2d31) !important;
+  --toolbar-bgcolor: light-dark(#ffffff, #25272d) !important;
   --toolbar-color: light-dark(#1a1d21, #f2f4f8) !important;
   --tab-background-color-selected: var(--toolbar-bgcolor) !important;
   --tab-selected-bgcolor: var(--toolbar-bgcolor) !important;
   --tab-selected-textcolor: var(--toolbar-color) !important;
-  --chrome-content-separator-color: light-dark(#dfe3e8, #3b3e45) !important;
+  --chrome-content-separator-color: light-dark(#e4e7ee, #363942) !important;
   --toolbarbutton-hover-background: light-dark(rgb(0 0 0 / 0.06), rgb(255 255 255 / 0.09)) !important;
   --toolbarbutton-active-background: light-dark(rgb(0 0 0 / 0.11), rgb(255 255 255 / 0.15)) !important;
 }
@@ -45,22 +35,25 @@
 }
 
 #TabsToolbar {
-  --tab-min-height: 34px !important;
-  --tab-margin-block: 0px !important;
+  --tab-min-height: 29px !important;
+  --tab-margin-block: 4px !important;
   --inline-tab-padding: 12px !important;
-  --uc-inline-pinned-tab-padding: 11px !important;
-  --tab-border-radius: 10px !important;
-  --toolbarbutton-inner-padding: 6px !important;
-  --uc-toolbarbutton-inner-inline-padding: 8px !important;
-  --toolbarbutton-border-radius: 8px !important;
+  --uc-inline-pinned-tab-padding: 9px !important;
+  --tab-border-radius: 999px !important;
+  --toolbarbutton-inner-padding: 5px !important;
+  --uc-toolbarbutton-inner-inline-padding: 6px !important;
+  --toolbarbutton-border-radius: 999px !important;
   --tabs-navbar-shadow-size: 0px !important;
   --tab-shadow-max-size: 0 !important;
-  --uc-tab-separator-height: 16px;
-  --uc-toolbarbutton-block-margin: 3px;
-  --uc-toolbarbutton-tab-gap: 6px;
+  --uc-toolbarbutton-block-margin: 4px;
+  --uc-toolbarbutton-tab-gap: 4px;
 
   padding-inline: 8px !important;
-  box-shadow: var(--uc-titlebar-shadow) !important;
+  box-shadow: none !important;
+}
+
+#TabsToolbar[brighttext] {
+  --uc-brand-tint: 13%;
 }
 
 #navigator-toolbox {
@@ -68,32 +61,7 @@
 }
 
 /* -----------------------------------------------------------------------------
- * 2. Soft Ambient Depth & Hairline Seam (Light & Dark)
- * ----------------------------------------------------------------------------- */
-:root,
-:root .tabbrowser-tab {
-  --uc-tab-border-color: var(--lwt-tab-line-color, rgb(0 0 0 / 0.055));
-  --uc-titlebar-shadow: 0 -1px 0 var(--tabs-navbar-shadow-color, rgb(0 0 0 / 0.055)) inset;
-  --uc-tab-shadow:
-    0 0 0 1px var(--uc-tab-border-color),
-    0 -2px 8px rgb(0 0 0 / 0.045);
-  --uc-brand-tint-top: 28%;
-  --uc-brand-tint-mid: 13%;
-
-  & [brighttext],
-  & [brighttext] .tabbrowser-tab {
-    --uc-tab-border-color: var(--lwt-tab-line-color, rgb(255 255 255 / 0.07));
-    --uc-titlebar-shadow: 0 -1px 0 var(--tabs-navbar-shadow-color, rgb(255 255 255 / 0.06)) inset;
-    --uc-tab-shadow:
-      0 0 0 1px var(--uc-tab-border-color),
-      0 -2px 10px rgb(0 0 0 / 0.3);
-    --uc-brand-tint-top: 38%;
-    --uc-brand-tint-mid: 17%;
-  }
-}
-
-/* -----------------------------------------------------------------------------
- * 3. Toolbar Alignment, Spacers & Platform Window Controls
+ * 2. Toolbar Buttons, Alignment & macOS Window Controls
  * ----------------------------------------------------------------------------- */
 #TabsToolbar {
   & .toolbarbutton-1 {
@@ -132,7 +100,7 @@
   }
 
   & #TabsToolbar-customization-target {
-    align-items: end !important;
+    align-items: center !important;
   }
 
   & .titlebar-spacer[type="pre-tabs"] {
@@ -144,14 +112,13 @@
   }
 }
 
-/* Center macOS traffic-light controls against tabbar height */
 @media (-moz-platform: macos) {
   #TabsToolbar .titlebar-buttonbox-container {
-    margin-inline-start: -8px !important;
+    margin-inline-start: -4px !important;
     align-items: center !important;
 
     & .titlebar-buttonbox {
-      margin-inline: calc((var(--tab-min-height) + var(--uc-tab-top-margin) - 14px) / 2) !important;
+      margin-inline: 10px 8px !important;
     }
   }
 }
@@ -159,52 +126,25 @@
 #tabbrowser-tabs[orient="horizontal"] {
   border-inline: none !important;
   padding-inline-start: var(--tab-overflow-pinned-tabs-width, 0px) !important;
-  margin-top: var(--uc-tab-top-margin) !important;
+  margin-top: 0 !important;
   --tabstrip-min-height: auto !important;
-
-  &:not([overflow]) {
-    margin-inline-start: -8px !important;
-    margin-inline-end: calc(-1 * var(--tab-border-radius)) !important;
-
-    & #tabbrowser-arrowscrollbox .tabbrowser-tab:nth-child(1 of .tabbrowser-tab:not([hidden])) {
-      margin-inline-start: 8px !important;
-    }
-  }
-
-  &[haspinnedtabs]:not([positionpinnedtabs]) .tabbrowser-tab:nth-child(1 of :not([pinned], [hidden])) {
-    margin-inline-start: 0 !important;
-  }
 
   & #tabs-newtab-button {
     margin-inline-start: var(--uc-toolbarbutton-tab-gap) !important;
   }
 }
 
-/* Give room above tabs so soft elevation shadows are never clipped */
-#tabbrowser-tabs[orient="horizontal"] #tabbrowser-arrowscrollbox {
-  --uc-padding-top: 4px;
-  --uc-margin-top: -4px;
-  --uc-padding-inline-end: var(--tab-border-radius);
-}
-
-#tabbrowser-tabs[orient="horizontal"] .scrollbox-clip > scrollbox {
-  padding-top: var(--uc-padding-top, 0) !important;
-  margin-top: var(--uc-margin-top, 0) !important;
-  padding-inline-end: var(--uc-padding-inline-end, 0) !important;
-}
-
 /* -----------------------------------------------------------------------------
- * 4. Tab Sizing, Transitions & Inner Content
+ * 3. Floating Pill Tabs (No Vertical Separators, No Concave Flares)
  * ----------------------------------------------------------------------------- */
 #tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab {
-  font-size: 12.5px !important;
-  padding-inline: 0 !important;
-  overflow-clip-margin: 10px !important;
+  font-size: 12px !important;
+  padding-inline: 2px !important;
   position: relative;
   z-index: 1;
 
   &:not([pinned], [style*="max-width"])[fadein] {
-    max-width: 240px !important;
+    max-width: 230px !important;
     transition-property: min-width, max-width !important;
     transition-duration: 150ms !important;
     transition-timing-function: cubic-bezier(0, 0.75, 0.25, 1) !important;
@@ -221,7 +161,7 @@
 
   &:not([visuallyselected], [multiselected]) {
     & .tab-label {
-      opacity: 0.84;
+      opacity: 0.82;
     }
 
     &:hover {
@@ -249,10 +189,10 @@
 }
 
 #tabbrowser-tabs[orient="horizontal"] .tab-close-button {
-  width: 20px !important;
-  height: 20px !important;
-  padding: 4px !important;
-  border-radius: 6px !important;
+  width: 18px !important;
+  height: 18px !important;
+  padding: 3px !important;
+  border-radius: 999px !important;
   opacity: 0.65;
   transition: opacity 120ms ease, background-color 120ms ease !important;
 
@@ -262,138 +202,106 @@
   }
 }
 
-/* -----------------------------------------------------------------------------
- * 5. Connected Active Tab (Pure-CSS Concave Flares) + Floating Hover Pill
- * ----------------------------------------------------------------------------- */
+/* Remove any native or legacy tab separators */
+#tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab::after,
+#tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab .tab-stack::before,
+#tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab .tab-stack::after {
+  display: none !important;
+}
+
+/* Clean pill surface for all tabs */
 #tabbrowser-tabs[orient="horizontal"] .tab-background {
-  border-radius: var(--tab-border-radius) var(--tab-border-radius) 0 0 !important;
-  margin-block: 0 !important;
-  border: 0 !important;
+  border-radius: var(--tab-border-radius) !important;
+  margin-block: var(--tab-margin-block) !important;
+  margin-inline: 0 !important;
+  border: 1.5px solid transparent !important;
   outline: none !important;
-  position: relative !important;
-  --uc-tab-corner-bg: transparent;
-  --uc-tab-corner-outline: transparent;
-  transition: background-color 140ms ease, box-shadow 140ms ease !important;
-
-  /* Pure-CSS concave bottom flares (only painted on connected selected tab) */
-  &::before,
-  &::after {
-    content: "" !important;
-    position: absolute !important;
-    width: var(--tab-border-radius) !important;
-    aspect-ratio: 1 / 1;
-    bottom: 0 !important;
-    pointer-events: none !important;
-    clip-path: inset(0);
-  }
-
-  &::before {
-    border-bottom-right-radius: var(--tab-border-radius) !important;
-    left: 0 !important;
-    translate: calc(-1 * var(--tab-border-radius)) 0 !important;
-    box-shadow:
-      -1px -1px var(--uc-tab-corner-outline) inset,
-      0 0 0 var(--tab-border-radius) var(--uc-tab-corner-bg) !important;
-  }
-
-  &::after {
-    border-bottom-left-radius: var(--tab-border-radius) !important;
-    right: 0 !important;
-    translate: var(--tab-border-radius) 0 !important;
-    box-shadow:
-      1px -1px var(--uc-tab-corner-outline) inset,
-      0 0 0 var(--tab-border-radius) var(--uc-tab-corner-bg) !important;
-  }
-
-  /* Active / multiselected tab fuses seamlessly with #nav-bar */
-  &:is([selected], [multiselected]) {
-    background-color: var(--tab-background-color-selected, var(--toolbar-bgcolor)) !important;
-    --uc-tab-corner-bg: var(--tab-background-color-selected, var(--toolbar-bgcolor));
-    --uc-tab-corner-outline: var(--uc-tab-border-color);
-    box-shadow: var(--uc-tab-shadow) !important;
-    outline: none !important;
-  }
-
-  &[multiselected]:not([selected]) {
-    box-shadow: none !important;
-    opacity: 0.82 !important;
-  }
+  box-shadow: none !important;
+  transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease !important;
 }
 
-/* Inactive tabs use a sleek modern floating pill on hover (no double-flare flicker) */
-#tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab:not([selected], [multiselected]) > .tab-stack > .tab-background {
-  margin-block: 3px 4px !important;
-  margin-inline: 3px !important;
-  border-radius: 8px !important;
-
-  &::before,
-  &::after {
-    display: none !important;
-  }
-}
-
+/* Inactive tab hover: subtle pill highlight */
 #tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab:hover:not([selected], [multiselected]) > .tab-stack > .tab-background {
-  background-color: color-mix(in srgb, currentColor 9%, transparent) !important;
-}
-
-#TabsToolbar:not([brighttext]) #tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab:hover:not([selected], [multiselected]) > .tab-stack > .tab-background {
-  background-color: rgb(255 255 255 / 0.58) !important;
+  background-color: color-mix(in srgb, currentColor 7%, transparent) !important;
 }
 
 /* -----------------------------------------------------------------------------
- * 6. Modern Per-Site Brand Accent Active Tabs
- *    Top 3px brand bar + soft ambient tint dissolving smoothly into --toolbar-bgcolor
- *    Powered by chrome/JS/tabTool.uc.js syncing [data-url] on .tabbrowser-tab
+ * 4. Per-Site Rainbow Floating Pill Ring (All Websites via [data-accent="0..11"]
+ *    + Iconic Brand Overrides via [data-url], synced by buttonEvents.uc.js)
  * ----------------------------------------------------------------------------- */
 #tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab[visuallyselected] {
-  /* Default: Sky Azure */
-  --uc-brand-start: #38bdf8;
-  --uc-brand-end: #2563eb;
+  /* Fallback: Lavender -> Coral (Nova colorway vibe) */
+  --uc-brand-start: #a78bfa;
+  --uc-brand-end: #fb923c;
 
   & > .tab-stack > .tab-background:is([selected], [multiselected]) {
+    border: 1.5px solid transparent !important;
     background:
-      linear-gradient(to right, var(--uc-brand-start), var(--uc-brand-end)) top / 100% 3px no-repeat,
       linear-gradient(
-        to bottom,
-        color-mix(in srgb, var(--uc-brand-start) var(--uc-brand-tint-top), var(--toolbar-bgcolor)) 0%,
-        color-mix(in srgb, var(--uc-brand-end) var(--uc-brand-tint-mid), var(--toolbar-bgcolor)) 46%,
-        var(--toolbar-bgcolor) 94%
-      ) !important;
-    --uc-tab-corner-bg: var(--toolbar-bgcolor);
-    --uc-tab-corner-outline: var(--uc-tab-border-color);
+        125deg,
+        color-mix(in srgb, var(--uc-brand-start) var(--uc-brand-tint), var(--uc-tab-pill-bg)),
+        color-mix(in srgb, var(--uc-brand-end) var(--uc-brand-tint), var(--uc-tab-pill-bg))
+      ) padding-box,
+      linear-gradient(120deg, var(--uc-brand-start), var(--uc-brand-end)) border-box !important;
+    box-shadow: 0 1px 4px light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.26)) !important;
   }
 
   & .tab-close-button:hover {
-    background-color: color-mix(in srgb, var(--uc-brand-end) 16%, transparent) !important;
+    background-color: color-mix(in srgb, var(--uc-brand-end) 18%, transparent) !important;
   }
 }
 
-/* 森林绿 Green */
-#tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab[visuallyselected]:is(
-  [data-url*="weixin.qq.com"],
-  [data-url*="evernote.com"],
-  [data-url*="iqiyi.com"],
-  [data-url*="360.com"],
-  [data-url*="douban.com"],
-  [data-url*="wechat.com"]
-) {
-  --uc-brand-start: #34d399;
-  --uc-brand-end: #16a34a;
+/* 12 deterministic harmonious rainbow palettes for ANY website */
+#tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab[visuallyselected][data-accent="0"] {
+  --uc-brand-start: #a78bfa;
+  --uc-brand-end: #fb923c;
 }
-
-/* 活力橙 Orange */
-#tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab[visuallyselected]:is(
-  [data-url*="taobao.com"],
-  [data-url*="weibo.com"],
-  [data-url*="sogou.com"],
-  [data-url*="hunantv.com"],
-  [data-url*="reddit.com"]
-) {
+#tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab[visuallyselected][data-accent="1"] {
+  --uc-brand-start: #38bdf8;
+  --uc-brand-end: #6366f1;
+}
+#tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab[visuallyselected][data-accent="2"] {
+  --uc-brand-start: #34d399;
+  --uc-brand-end: #0d9488;
+}
+#tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab[visuallyselected][data-accent="3"] {
+  --uc-brand-start: #fb7185;
+  --uc-brand-end: #f59e0b;
+}
+#tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab[visuallyselected][data-accent="4"] {
+  --uc-brand-start: #22d3ee;
+  --uc-brand-end: #3b82f6;
+}
+#tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab[visuallyselected][data-accent="5"] {
+  --uc-brand-start: #e879f9;
+  --uc-brand-end: #ec4899;
+}
+#tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab[visuallyselected][data-accent="6"] {
   --uc-brand-start: #fbbf24;
   --uc-brand-end: #f97316;
 }
+#tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab[visuallyselected][data-accent="7"] {
+  --uc-brand-start: #818cf8;
+  --uc-brand-end: #a855f7;
+}
+#tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab[visuallyselected][data-accent="8"] {
+  --uc-brand-start: #2dd4bf;
+  --uc-brand-end: #38bdf8;
+}
+#tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab[visuallyselected][data-accent="9"] {
+  --uc-brand-start: #fb923c;
+  --uc-brand-end: #f43f5e;
+}
+#tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab[visuallyselected][data-accent="10"] {
+  --uc-brand-start: #60a5fa;
+  --uc-brand-end: #2dd4bf;
+}
+#tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab[visuallyselected][data-accent="11"] {
+  --uc-brand-start: #c084fc;
+  --uc-brand-end: #fda4af;
+}
 
-/* 可爱粉 Pink */
+/* Iconic brand accents override the deterministic bucket */
 #tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab[visuallyselected]:is(
   [data-url*="bilibili.com"],
   [data-url*="dribbble.com"],
@@ -403,13 +311,11 @@
   --uc-brand-end: #ec4899;
 }
 
-/* 热情红 Red */
 #tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab[visuallyselected]:is(
   [data-url*="youtube.com"],
   [data-url*="163.com"],
   [data-url*="jd.com"],
   [data-url*="tmall.com"],
-  [data-url*="hupu.com"],
   [data-url*="xiaohongshu.com"],
   [data-url*="pinterest.com"]
 ) {
@@ -417,29 +323,45 @@
   --uc-brand-end: #e11d48;
 }
 
-/* 高端黑 Graphite / Platinum */
 #tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab[visuallyselected]:is(
-  [data-url*="steampowered.com"],
-  [data-url*="douyin.com"],
-  [data-url*="tiktok.com"],
-  [data-url*="x.com"],
-  [data-url*="threads.com"],
-  [data-url*="wikipedia.org"],
-  [data-url*="github.com"]
+  [data-url*="weixin.qq.com"],
+  [data-url*="wechat.com"],
+  [data-url*="douban.com"],
+  [data-url*="evernote.com"],
+  [data-url*="iqiyi.com"]
 ) {
-  --uc-brand-start: light-dark(#52525b, #a1a1aa);
-  --uc-brand-end: light-dark(#18181b, #e4e4e7);
+  --uc-brand-start: #34d399;
+  --uc-brand-end: #16a34a;
 }
 
-/* 商务蓝 Facebook Blue */
 #tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab[visuallyselected]:is(
+  [data-url*="taobao.com"],
+  [data-url*="weibo.com"],
+  [data-url*="reddit.com"]
+) {
+  --uc-brand-start: #fbbf24;
+  --uc-brand-end: #f97316;
+}
+
+#tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab[visuallyselected]:is(
+  [data-url*="google.com"],
+  [data-url*="bing.com"],
+  [data-url*="baidu.com"],
   [data-url*="facebook.com"]
 ) {
-  --uc-brand-start: #60a5fa;
+  --uc-brand-start: #38bdf8;
   --uc-brand-end: #2563eb;
 }
 
-/* 香槟金 Champagne */
+#tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab[visuallyselected]:is(
+  [data-url*="github.com"],
+  [data-url*="x.com"],
+  [data-url*="steampowered.com"]
+) {
+  --uc-brand-start: light-dark(#64748b, #a1a1aa);
+  --uc-brand-end: light-dark(#1e293b, #e4e4e7);
+}
+
 #tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab[visuallyselected]:is(
   [data-url*="apple.com"],
   [data-url*="huawei.com"]
@@ -448,116 +370,34 @@
   --uc-brand-end: #b88a2e;
 }
 
-/* 宝石蓝 Jewel Blue */
-#tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab[visuallyselected]:is(
-  [data-url*="runningcheese.com"],
-  [data-url*="google.com"],
-  [data-url*="bing.com"],
-  [data-url*="baidu.com"],
-  [data-url*="quora.com"]
-) {
-  --uc-brand-start: #3b82f6;
-  --uc-brand-end: #1d4ed8;
+/* Multiselected non-active tabs */
+#tabbrowser-tabs[orient="horizontal"] .tab-background[multiselected]:not([selected]) {
+  background-color: color-mix(in srgb, currentColor 11%, transparent) !important;
 }
 
 /* -----------------------------------------------------------------------------
- * 7. Subtle Vertical Tab Separators
- * ----------------------------------------------------------------------------- */
-#tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab .tab-stack {
-  &::before,
-  &::after {
-    content: "";
-    position: absolute;
-    height: var(--uc-tab-separator-height);
-    inset-block: 0;
-    margin-block: auto;
-    border-inline-start: 1px solid transparent;
-    pointer-events: none;
-  }
-
-  &::before {
-    inset-inline-start: 0;
-  }
-
-  &::after {
-    inset-inline-end: 0;
-  }
-}
-
-#tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab:not([selected], [multiselected], :hover) {
-  & .tab-stack::before,
-  &:nth-last-child(1 of .tabbrowser-tab:not([hidden])) .tab-stack::after {
-    border-color: color-mix(in srgb, currentColor 18%, transparent);
-  }
-}
-
-#tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab:is([selected], [multiselected], :hover):not([hidden]) {
-  & + .tabbrowser-tab .tab-stack::before,
-  & + .tabbrowser-tab[hidden] ~ .tabbrowser-tab:not([hidden]):is([hidden] + *) .tab-stack::before {
-    border-color: transparent !important;
-  }
-}
-
-#tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab:nth-child(1 of .tabbrowser-tab:not([hidden])) .tab-stack::before {
-  border-color: transparent !important;
-}
-
-/* -----------------------------------------------------------------------------
- * 8. Multi-Account Containers (Orthogonal Left Capsule + Aura), Tab Groups & Split-View
- *    Top edge = Site Brand Accent | Left capsule = Container Identity | Bottom = Seamless NavBar
+ * 5. Multi-Account Containers, Tab Groups & Split-View
  * ----------------------------------------------------------------------------- */
 #tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab[usercontextid] {
   & > .tab-stack > .tab-background > .tab-context-line {
     position: absolute !important;
-    inset-inline-start: 4px !important;
+    inset-inline-start: 6px !important;
     inset-block: 0 !important;
     margin: auto 0 !important;
     width: 3px !important;
-    height: 16px !important;
+    height: 11px !important;
     border-radius: 999px !important;
     background-color: var(--identity-tab-color, var(--identity-icon-color)) !important;
     pointer-events: none !important;
   }
 
-  /* Subtle left-side container wash on inactive tabs so Containers group cleanly at a glance */
-  &:not([selected], [multiselected]) > .tab-stack > .tab-background {
-    background-image: linear-gradient(
-      to right,
-      color-mix(in srgb, var(--identity-tab-color, var(--identity-icon-color)) 11%, transparent) 0%,
-      transparent 48%
-    );
-
-    & > .tab-context-line {
-      inset-inline-start: 3px !important;
-      height: 14px !important;
-    }
-  }
-
-  /* Active container tab: keep top Site Brand bar + seamless bottom while adding soft left Container glow */
-  &[visuallyselected] > .tab-stack > .tab-background:is([selected], [multiselected]) {
-    background:
-      linear-gradient(to right, var(--uc-brand-start), var(--uc-brand-end)) top / 100% 3px no-repeat,
-      radial-gradient(
-        ellipse 40% 74% at 6px 50%,
-        color-mix(in srgb, var(--identity-tab-color, var(--identity-icon-color)) 26%, transparent) 0%,
-        transparent 100%
-      ),
-      linear-gradient(
-        to bottom,
-        color-mix(in srgb, var(--uc-brand-start) var(--uc-brand-tint-top), var(--toolbar-bgcolor)) 0%,
-        color-mix(in srgb, var(--uc-brand-end) var(--uc-brand-tint-mid), var(--toolbar-bgcolor)) 46%,
-        var(--toolbar-bgcolor) 94%
-      ) !important;
-  }
-
-  /* Slight extra breathing room before favicon so the left container capsule never touches it */
   & > .tab-stack > .tab-content:not([pinned]) {
-    padding-inline-start: 14px !important;
+    padding-inline-start: 15px !important;
   }
 
   &[pinned] > .tab-stack > .tab-background > .tab-context-line {
-    inset-inline-start: 4px !important;
-    height: 14px !important;
+    inset-inline-start: 5px !important;
+    height: 10px !important;
   }
 }
 
@@ -587,6 +427,6 @@
 }
 
 #tabbrowser-tabs[orient="horizontal"] tab-split-view-wrapper {
-  border-radius: var(--tab-border-radius) var(--tab-border-radius) 0 0 !important;
+  border-radius: 999px !important;
   margin-top: 0 !important;
 }

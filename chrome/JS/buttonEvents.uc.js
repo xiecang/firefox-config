@@ -1,10 +1,11 @@
 // ==UserScript==
 // @name           Button Events
-// @version        0.4.0
+// @version        0.5.0
 // @author         xiecang
 // @homepageURL    https://github.com/xiecang/firefox-config
 // @include        main
-// @compatibility  Firefox 152
+// @compatibility  Firefox 161
+// @note           2026-12-12 v0.5.0 合并 tab data-url 同步（原 tabTool.uc.js）并内置「查看图像信息」「复制链接文字」右键项（替代 addMenuPlus.uc.js）
 // @note           2026-12-06 v0.4.0 侧边栏顶栏新增一键固定/自动隐藏切换按钮 (#uc-sidebar-pin-button) 与快捷键 API
 // @note           2026-12-06 v0.3.0 将「搜索和管理标签页」(#alltabs-button) 自动对齐到导航栏「新建隐私标签页」按钮旁
 // @note           2026-12-06 补齐 UserScript 头，修复 Google 搜索 URL、地址栏 auxclick 中键复制、SidebarController 兼容、空值保护与 unload 清理
@@ -64,6 +65,8 @@
             this.rightClickNewTabButtonReadClipboard();
             this.middleClickNewTabButtonOpenLastCloseTab();
             this.rightClickReloadButtonSkipCache();
+            this.contextMenuEnhancements();
+            this.syncTabDataUrl();
 
             const onUnload = () => this.destroy();
             window.addEventListener("unload", onUnload, { once: true });
@@ -327,6 +330,144 @@
                     BrowserReloadSkipCache();
                 }
             }, false);
+        }
+
+        // 右键菜单补充「查看图像信息」与「复制链接文字」（轻量替代 addMenuPlus.uc.js）
+        contextMenuEnhancements() {
+            const contextMenu = document.getElementById("contentAreaContextMenu");
+            if (!contextMenu || typeof document.createXULElement !== "function") return;
+
+            const isZh = (Services.locale?.appLocaleAsBCP47 || "").toLowerCase().startsWith("zh");
+            const created = [];
+
+            const ensureItem = (id, label, afterId, onCommand) => {
+                let item = document.getElementById(id);
+                if (!item) {
+                    item = document.createXULElement("menuitem");
+                    item.id = id;
+                    item.setAttribute("label", label);
+                    const anchor = document.getElementById(afterId);
+                    if (anchor?.parentNode === contextMenu) {
+                        anchor.after(item);
+                    } else {
+                        contextMenu.appendChild(item);
+                    }
+                    created.push(item);
+                }
+                this._listen(item, "command", onCommand, false);
+                return item;
+            };
+
+            const viewImgInfo = ensureItem(
+                "uc-context-view-image-info",
+                isZh ? "查看图像信息" : "View Image Info",
+                "context-copyimage",
+                () => {
+                    if (typeof gContextMenu !== "undefined" && gContextMenu?.viewImageInfo) {
+                        gContextMenu.viewImageInfo();
+                    }
+                }
+            );
+
+            const copyLinkText = ensureItem(
+                "uc-context-copy-link-text",
+                isZh ? "复制链接文字" : "Copy Link Text",
+                "context-copylink",
+                () => {
+                    if (typeof gContextMenu === "undefined" || !gContextMenu) return;
+                    const text = (
+                        gContextMenu.linkTextStr ||
+                        (typeof gContextMenu.linkText === "function" ? gContextMenu.linkText() : "") ||
+                        ""
+                    ).trim();
+                    if (text) {
+                        const clipboard = Cc["@mozilla.org/widget/clipboardhelper;1"].getService(Ci.nsIClipboardHelper);
+                        clipboard.copyString(text);
+                    }
+                }
+            );
+
+            this._listen(contextMenu, "popupshowing", (e) => {
+                if (e.target !== contextMenu || typeof gContextMenu === "undefined" || !gContextMenu) return;
+                viewImgInfo.hidden = !gContextMenu.onImage;
+                copyLinkText.hidden = !gContextMenu.onLink;
+            }, false);
+
+            this._cleanups.push(() => {
+                for (const item of created) {
+                    item.remove?.();
+                }
+            });
+        }
+
+        // 实时同步标签页 data-url 与确定性站点色槽 data-accent (0-11)，供 tabbar.css 彩虹胶囊配色使用
+        syncTabDataUrl() {
+            if (!gBrowser) return;
+            const ACCENT_BUCKETS = 12;
+            const computeSiteAccent = (url) => {
+                if (!url) return "";
+                let key = url;
+                try {
+                    const parsed = new URL(url);
+                    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+                        const host = parsed.hostname.replace(/^www\./i, "").toLowerCase();
+                        const parts = host.split(".");
+                        // 合并常见子域到主站点色槽，避免同站频繁跳色
+                        key = parts.length >= 2 && !/^\d+$/.test(parts[parts.length - 1])
+                            ? parts.slice(-2).join(".")
+                            : host;
+                    } else if (parsed.protocol === "about:") {
+                        key = `about:${parsed.pathname.replace(/#.*/, "").toLowerCase()}`;
+                    }
+                } catch {}
+                let hash = 2166136261;
+                for (let i = 0; i < key.length; i++) {
+                    hash ^= key.charCodeAt(i);
+                    hash = Math.imul(hash, 16777619);
+                }
+                return String((hash >>> 0) % ACCENT_BUCKETS);
+            };
+
+            const updateTabUrl = (tab, spec) => {
+                if (!tab || typeof tab.setAttribute !== "function") return;
+                const url = spec || gBrowser.getBrowserForTab?.(tab)?.currentURI?.spec || "";
+                if (url) {
+                    tab.setAttribute("data-url", url);
+                    tab.setAttribute("data-accent", computeSiteAccent(url));
+                } else {
+                    tab.removeAttribute?.("data-url");
+                    tab.removeAttribute?.("data-accent");
+                }
+            };
+
+            if (Array.isArray(gBrowser.tabs)) {
+                for (const tab of gBrowser.tabs) {
+                    updateTabUrl(tab);
+                }
+            }
+
+            if (gBrowser.tabContainer) {
+                this._listen(gBrowser.tabContainer, "TabOpen", (event) => {
+                    updateTabUrl(event.target);
+                }, false);
+            }
+
+            if (typeof gBrowser.addTabsProgressListener === "function") {
+                const progressListener = {
+                    onLocationChange(aBrowser, aWebProgress, _aRequest, aLocation) {
+                        // 忽略 iframe 子框架导航，避免覆盖顶层页面的站点配色与 data-url
+                        if (aWebProgress && aWebProgress.isTopLevel === false) return;
+                        const tab = gBrowser.getTabForBrowser?.(aBrowser);
+                        if (tab) {
+                            updateTabUrl(tab, aBrowser?.currentURI?.spec || aLocation?.spec || "");
+                        }
+                    }
+                };
+                gBrowser.addTabsProgressListener(progressListener);
+                this._cleanups.push(() => {
+                    gBrowser.removeTabsProgressListener?.(progressListener);
+                });
+            }
         }
     }
 

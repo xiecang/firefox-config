@@ -31,46 +31,40 @@
 
 /* When Adaptive Tab Bar Colour (or any dynamic [lwtheme]) is active */
 :root[lwtheme] {
-  /* Let ATBC's dynamic webpage color flow cleanly across tabs, navbar, bookmarks & sidebar */
+  /* Nova-unified adaptive chrome:
+     - Tab strip and #nav-bar flow together in the live ATBC webpage hue (no divider seam)
+     - Active floating pill lifts gently inside its per-site rainbow gradient border */
+  --uc-atbc-surface: var(--toolbar-bgcolor, var(--lwt-accent-color));
+  --uc-tab-pill-bg: color-mix(in srgb, var(--uc-atbc-surface) 88%, #ffffff 12%);
+
+  &:has(#TabsToolbar[brighttext]) {
+    --uc-tab-pill-bg: color-mix(in srgb, var(--uc-atbc-surface) 86%, #ffffff 14%);
+  }
+
   & #navigator-toolbox,
   & #TabsToolbar {
-    background-color: var(--lwt-accent-color) !important;
+    background-color: var(--lwt-accent-color, var(--uc-atbc-surface)) !important;
+    box-shadow: none !important;
   }
 
   & #nav-bar,
   & #PersonalToolbar,
   & #browser {
-    background-color: var(--toolbar-bgcolor, var(--lwt-accent-color)) !important;
+    background-color: var(--uc-atbc-surface) !important;
   }
 
   & #sidebar-box,
   & #sidebar-header,
   & #sidebar {
-    --sidebar-background-color: var(--toolbar-bgcolor, var(--lwt-accent-color)) !important;
+    --sidebar-background-color: var(--uc-atbc-surface) !important;
     --sidebar-text-color: var(--toolbar-color, var(--lwt-text-color)) !important;
     background-color: var(--sidebar-background-color) !important;
     color: var(--sidebar-text-color) !important;
   }
 
-  /* Active tab adopts live webpage color cleanly without conflicting with hardcoded domain gradients */
-  & #tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab[visuallyselected] > .tab-stack > .tab-background:is([selected], [multiselected]) {
-    background: var(--tab-selected-bgcolor, var(--toolbar-bgcolor)) !important;
-    --uc-tab-corner-bg: var(--tab-selected-bgcolor, var(--toolbar-bgcolor));
-    --uc-tab-corner-outline: color-mix(in srgb, currentColor 9%, transparent);
-    box-shadow:
-      0 0 0 1px color-mix(in srgb, currentColor 8%, transparent),
-      0 -2px 8px rgb(0 0 0 / 0.06) !important;
-  }
-
-  /* Preserve Multi-Account Container left aura harmoniously on top of ATBC */
-  & #tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab[usercontextid][visuallyselected] > .tab-stack > .tab-background:is([selected], [multiselected]) {
-    background:
-      radial-gradient(
-        ellipse 40% 74% at 6px 50%,
-        color-mix(in srgb, var(--identity-tab-color, var(--identity-icon-color)) 24%, transparent) 0%,
-        transparent 100%
-      ),
-      var(--tab-selected-bgcolor, var(--toolbar-bgcolor)) !important;
+  /* Inactive tab hover pill harmonizes with the live ATBC hue */
+  & #TabsToolbar #tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab:hover:not([selected], [multiselected]) > .tab-stack > .tab-background {
+    background-color: color-mix(in srgb, currentColor 7%, transparent) !important;
   }
 
   /* Translucent Safari-style pill URL bar that harmonizes with any webpage hue */

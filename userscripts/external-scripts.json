@@ -1,0 +1,10 @@
+[
+  {
+    "name": "Bilibili-Evolved",
+    "url": "https://cdn.jsdelivr.net/gh/the1812/Bilibili-Evolved@master/dist/bilibili-evolved.user.js",
+    "fallbackUrl": "https://raw.githubusercontent.com/the1812/Bilibili-Evolved/master/dist/bilibili-evolved.user.js",
+    "homepage": "https://github.com/the1812/Bilibili-Evolved",
+    "enabled": true,
+    "note": "B 站模块化界面与播放器增强（按需在 B 站左侧悬浮面板勾选功能组件，默认空壳低开销）"
+  }
+]

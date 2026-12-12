@@ -32,7 +32,7 @@ node scripts/deploy.mjs --help
    - 配置文件默认放 `chrome/JS/`（通过 `Services.dirsvc.get("UChrm", Ci.nsIFile)` 追加 `"JS"` 访问，或兼容回退到根目录 `UChrm`）。
    - `fx-autoconfig` 不实现 `@sandbox true` 且不注入 `window.userChrome_js`；移植脚本时避免强依赖二者，优先使用标准 ESM / 闭包隔离和 `UC_API`。
 3. **显式生命周期与容错**：DOM 节点查找必须做空值保护；窗口级监听器须在 `window` 的 `unload` 事件中移除；禁止使用 `setTimeout` 硬等 DOM 竞态替代就绪回调。
-4. **验证闭环**：核心自研脚本（`buttonEvents.uc.js`、`tabTool.uc.js`、`MouseGestures.uc.js`）改逻辑时同步补充或更新 `tests/` 离线单测。
+4. **验证闭环**：核心自研脚本（`buttonEvents.uc.js`、`shortcuts.uc.js`、`MouseGestures.uc.js`）改逻辑时同步补充或更新 `tests/` 离线单测。
 
 ## CSS 与资产规范
 

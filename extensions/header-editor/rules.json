@@ -1,0 +1,319 @@
+{
+  "request": [
+    {
+      "enable": true,
+      "name": "外链直跳 - 知乎 / 掘金 / CSDN / 少数派 / 酷安 / 爱发电 / 腾讯云 / 阿里云 / 金山文档 / InfoQ / 豆瓣",
+      "ruleType": "redirect",
+      "matchType": "regexp",
+      "pattern": "^https?://(?:link\\.zhihu\\.com/|link\\.juejin\\.cn/|link\\.csdn\\.net/|(?:niu\\.)?sspai\\.com/link|www\\.coolapk\\.com/link|(?:afdian|ifdian)\\.(?:net|com)/link|cloud\\.tencent\\.com/developer/tools/blog-entry|help\\.aliyun\\.com/redirect|www\\.kdocs\\.cn/office/link|xie\\.infoq\\.cn/link|www\\.douban\\.com/link2/)\\?.*$",
+      "exclude": "",
+      "group": "去跳转",
+      "isFunction": true,
+      "action": "redirect",
+      "code": "const u = new URL(val); const t = u.searchParams.get('target') || u.searchParams.get('url') || u.searchParams.get('to'); return t ? decodeURIComponent(t) : val;"
+    },
+    {
+      "enable": true,
+      "name": "外链直跳 - 微博 sinaurl / QQ / 微信 / YouTube / B站 / Steam / 语雀 / 腾讯文档 / 简书 / 兔小巢 / Disqus / Gitee / 开源中国 / NodeSeek / 知识星球",
+      "ruleType": "redirect",
+      "matchType": "regexp",
+      "pattern": "^https?://(?:weibo\\.cn/sinaurl|c\\.pc\\.qq\\.com/(?:middlem|ios)\\.html|weixin110\\.qq\\.com/cgi-bin/mmspamsupport-bin/newredirectconfirmcgi|www\\.youtube\\.com/redirect|game\\.bilibili\\.com/linkfilter/|steamcommunity\\.com/linkfilter/|www\\.yuque\\.com/r/goto|docs\\.qq\\.com/scenario/link\\.html|www\\.jianshu\\.com/go-wild|support\\.qq\\.com/products/[^/]+/link-jump|disq\\.us/url|gitee\\.com/link|www\\.oschina\\.net/action/GoToLink|www\\.nodeseek\\.com/jump|link\\.logonews\\.cn/|wx\\.zsxq\\.com/mweb/views/wxlogin/authorize\\.html)\\?.*$",
+      "exclude": "",
+      "group": "去跳转",
+      "isFunction": true,
+      "action": "redirect",
+      "code": "const u = new URL(val); const t = u.searchParams.get('u') || u.searchParams.get('url') || u.searchParams.get('target') || u.searchParams.get('q') || u.searchParams.get('jump') || u.searchParams.get('toasturl') || u.searchParams.get('pfurl') || u.searchParams.get('m_target') || u.searchParams.get('to'); if (!t) return val; const d = decodeURIComponent(t); return /^https?:\\/\\//i.test(d) ? d : 'https://' + d;"
+    },
+    {
+      "enable": true,
+      "name": "AMO 去跳转",
+      "ruleType": "redirect",
+      "matchType": "regexp",
+      "pattern": "^https?://outgoing\\.(?:mozilla\\.org|prod\\.mozaws\\.net)/v\\d+/\\w+/(.+)$",
+      "exclude": "",
+      "group": "去跳转",
+      "isFunction": true,
+      "action": "redirect",
+      "code": "const m = val.match(/^https?:\\/\\/outgoing\\.(?:mozilla\\.org|prod\\.mozaws\\.net)\\/v\\d+\\/\\w+\\/(.+)$/); return m ? decodeURIComponent(m[1]) : val;"
+    },
+    {
+      "enable": true,
+      "name": "百度网盘去跳转",
+      "ruleType": "redirect",
+      "matchType": "regexp",
+      "pattern": "^https?://.+\\?url=((?:https?://)?pan\\.baidu\\.com/s/.+)$",
+      "exclude": "",
+      "group": "去跳转",
+      "isFunction": true,
+      "action": "redirect",
+      "code": "const u = new URL(val); const t = u.searchParams.get('url'); if (!t) return val; const d = decodeURIComponent(t); return /^https?:\\/\\//i.test(d) ? d : 'https://' + d;"
+    },
+    {
+      "enable": true,
+      "name": "蓝奏云失效链接 zous/zouj >> zouv",
+      "ruleType": "redirect",
+      "matchType": "regexp",
+      "pattern": "^https?://(.*?)lanzou[sj]\\.com/(.*)",
+      "exclude": "",
+      "group": "重定向",
+      "isFunction": false,
+      "action": "redirect",
+      "to": "https://$1lanzouv.com/$2"
+    },
+    {
+      "enable": true,
+      "name": "Gravatar 头像 >> loli 镜像",
+      "ruleType": "redirect",
+      "matchType": "regexp",
+      "pattern": "^https?://secure\\.gravatar\\.com/(.*)$",
+      "exclude": "",
+      "group": "重定向",
+      "isFunction": false,
+      "action": "redirect",
+      "to": "https://gravatar.loli.net/$1"
+    },
+    {
+      "enable": true,
+      "name": "网易 / ZOL 移动端 >> 桌面端",
+      "ruleType": "redirect",
+      "matchType": "regexp",
+      "pattern": "^https?://(?:3g|m|wap)\\.(163|zol)\\.com(\\.cn)?/(.*)",
+      "exclude": "",
+      "group": "重定向",
+      "isFunction": false,
+      "action": "redirect",
+      "to": "https://www.$1.com$2/$3"
+    },
+    {
+      "enable": true,
+      "name": "IT之家移动端 >> 桌面端",
+      "ruleType": "redirect",
+      "matchType": "regexp",
+      "pattern": "^https?://m\\.ithome\\.com/html/(\\d{1,3})(\\d{4,6})(.*)",
+      "exclude": "",
+      "group": "重定向",
+      "isFunction": false,
+      "action": "redirect",
+      "to": "https://www.ithome.com/0/$1/$2$3"
+    },
+    {
+      "enable": true,
+      "name": "公众号图片 >> 高清原图",
+      "ruleType": "redirect",
+      "matchType": "regexp",
+      "pattern": "^https?://mmbiz\\.qpic\\.cn/(.*)",
+      "exclude": "",
+      "group": "重定向",
+      "isFunction": true,
+      "action": "redirect",
+      "code": "return val.replace('640?wx_fmt=', '0?wx_fmt=');"
+    },
+    {
+      "enable": true,
+      "name": "微博图片 >> .fc 前缀（直接打开大图）",
+      "ruleType": "redirect",
+      "matchType": "regexp",
+      "pattern": "^https?://(?:wx[1-4]|tvax[1-4])\\.sinaimg\\.cn/large/(.*)",
+      "exclude": "",
+      "group": "重定向",
+      "isFunction": true,
+      "action": "redirect",
+      "code": "if (detail.type === 'main_frame') { return val.replace(/\\/\\/(?:wx[1-4]|tvax[1-4])\\.sinaimg\\.cn/, '//fc.sinaimg.cn'); }"
+    },
+    {
+      "enable": true,
+      "name": "虎扑评分 >> 完整词条链接",
+      "ruleType": "redirect",
+      "matchType": "regexp",
+      "pattern": "^https?://m\\.hupu\\.com/score-list/common_first/(\\d+)(.*)",
+      "exclude": "",
+      "group": "重定向",
+      "isFunction": false,
+      "action": "redirect",
+      "to": "https://m.hupu.com/score/detail.html?outBizType=common_first&outBizNo=$1"
+    },
+    {
+      "enable": false,
+      "name": "YouTube Shorts >> 常规视频页（按需开启）",
+      "ruleType": "redirect",
+      "matchType": "regexp",
+      "pattern": "^https?://www\\.youtube\\.com/shorts/([^/?]+)",
+      "exclude": "",
+      "group": "重定向",
+      "isFunction": false,
+      "action": "redirect",
+      "to": "https://www.youtube.com/watch?v=$1"
+    },
+    {
+      "enable": false,
+      "name": "维基百科繁体 >> 简体（按需开启）",
+      "ruleType": "redirect",
+      "matchType": "regexp",
+      "pattern": "^https?://zh\\.wikipedia\\.org/(?:zh-tw|wiki)/(.*)$",
+      "exclude": "",
+      "group": "重定向",
+      "isFunction": false,
+      "action": "redirect",
+      "to": "https://zh.wikipedia.org/zh-cn/$1"
+    }
+  ],
+  "sendHeader": [
+    {
+      "enable": true,
+      "name": "微博 sinaimg 图片反盗链",
+      "ruleType": "modifySendHeader",
+      "matchType": "regexp",
+      "pattern": "^https?://.*\\.sinaimg\\.cn/.*",
+      "exclude": "",
+      "group": "图片反盗链",
+      "isFunction": false,
+      "action": {
+        "name": "referer",
+        "value": "https://weibo.com/"
+      }
+    },
+    {
+      "enable": true,
+      "name": "微信 qpic/qlogo 图片反盗链",
+      "ruleType": "modifySendHeader",
+      "matchType": "regexp",
+      "pattern": "^https?://.*\\.(?:qpic|qlogo)\\.cn/.*",
+      "exclude": "",
+      "group": "图片反盗链",
+      "isFunction": false,
+      "action": {
+        "name": "referer",
+        "value": "https://mp.weixin.qq.com/"
+      }
+    },
+    {
+      "enable": true,
+      "name": "百度贴吧/百科图片反盗链",
+      "ruleType": "modifySendHeader",
+      "matchType": "regexp",
+      "pattern": "^https?://.*(?:bdimg|bdstatic|imgsrc\\.baidu|hiphotos\\.baidu)\\.com/.*",
+      "exclude": "",
+      "group": "图片反盗链",
+      "isFunction": false,
+      "action": {
+        "name": "referer",
+        "value": "https://www.baidu.com/"
+      }
+    },
+    {
+      "enable": true,
+      "name": "Pixiv 图片反盗链",
+      "ruleType": "modifySendHeader",
+      "matchType": "regexp",
+      "pattern": "^https?://.*\\.(?:pixiv\\.net|pximg\\.net)/.*",
+      "exclude": "",
+      "group": "图片反盗链",
+      "isFunction": false,
+      "action": {
+        "name": "referer",
+        "value": "https://www.pixiv.net/"
+      }
+    },
+    {
+      "enable": true,
+      "name": "豆瓣图片反盗链",
+      "ruleType": "modifySendHeader",
+      "matchType": "regexp",
+      "pattern": "^https?://.*\\.doubanio\\.com/.*",
+      "exclude": "",
+      "group": "图片反盗链",
+      "isFunction": false,
+      "action": {
+        "name": "referer",
+        "value": "https://www.douban.com/"
+      }
+    },
+    {
+      "enable": true,
+      "name": "Chiphell 附件图片反盗链",
+      "ruleType": "modifySendHeader",
+      "matchType": "regexp",
+      "pattern": "^https?://.*chiphell\\.com/data/attachment/.*",
+      "exclude": "",
+      "group": "图片反盗链",
+      "isFunction": false,
+      "action": {
+        "name": "referer",
+        "value": "https://www.chiphell.com/"
+      }
+    },
+    {
+      "enable": true,
+      "name": "Firefox 专用 - 飞书 / 钉钉 / 剪映 UA 兼容（现代 Edge 135）",
+      "ruleType": "modifySendHeader",
+      "matchType": "regexp",
+      "pattern": "^https?://.*\\.(?:feishu|capcut|dingtalk|larkoffice)\\.(?:com|cn)/.*",
+      "exclude": "",
+      "group": "Firefox 专用",
+      "isFunction": false,
+      "action": {
+        "name": "user-agent",
+        "value": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36 Edg/135.0.0.0"
+      }
+    },
+    {
+      "enable": true,
+      "name": "Firefox 专用 - 简书 / Clipchamp UA 兼容（现代 Chrome 135）",
+      "ruleType": "modifySendHeader",
+      "matchType": "regexp",
+      "pattern": "^https?://(?:.*\\.)?(?:jianshu\\.(?:io|com)|clipchamp\\.com)/.*",
+      "exclude": "",
+      "group": "Firefox 专用",
+      "isFunction": false,
+      "action": {
+        "name": "user-agent",
+        "value": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36"
+      }
+    }
+  ],
+  "receiveHeader": [
+    {
+      "enable": true,
+      "name": "百度图片 >> 浏览器直接查看",
+      "ruleType": "modifyReceiveHeader",
+      "matchType": "regexp",
+      "pattern": "^https?://image\\.baidu\\.com/search/down\\?url=(.*)",
+      "exclude": "",
+      "group": "图片直显",
+      "isFunction": false,
+      "action": {
+        "name": "content-disposition",
+        "value": "inline"
+      }
+    },
+    {
+      "enable": true,
+      "name": "小红书图片 >> 浏览器直接查看",
+      "ruleType": "modifyReceiveHeader",
+      "matchType": "regexp",
+      "pattern": "^https?://ci\\.xiaohongshu\\.com/(.*)",
+      "exclude": "",
+      "group": "图片直显",
+      "isFunction": false,
+      "action": {
+        "name": "content-type",
+        "value": "image/jpeg"
+      }
+    },
+    {
+      "enable": true,
+      "name": "虎扑 jfif 图片 >> 浏览器直接查看",
+      "ruleType": "modifyReceiveHeader",
+      "matchType": "regexp",
+      "pattern": "^https?://.*\\.hoopchina\\.com\\.cn/.*\\.jfif",
+      "exclude": "",
+      "group": "图片直显",
+      "isFunction": false,
+      "action": {
+        "name": "content-type",
+        "value": "image/jpeg"
+      }
+    }
+  ],
+  "receiveBody": []
+}

@@ -2,7 +2,7 @@
 
 **English** | [简体中文](./README.zh-CN.md)
 
-A clean, modern Firefox customization pack for **macOS & Windows** (latest stable **Firefox 161+**), featuring a minimalist wallpaper New Tab, refined horizontal & vertical (**Sidebery**) tab layouts, rounded webpage framing, iconized menus, 12 practical `userChromeJS` scripts, and zero-dependency one-click installers.
+A clean, modern Firefox customization pack for **macOS & Windows** (latest stable **Firefox 161+**), featuring a minimalist wallpaper New Tab, refined horizontal & vertical (**Sidebery**) tab layouts, rounded webpage framing, iconized menus, 6 lightweight `userChromeJS` scripts, and zero-dependency one-click installers.
 
 > **Compatibility**: Maintained for the latest stable Firefox release (verified on **Firefox 161.0.1**). Works great out of the box with Firefox's built-in **Light** theme — no color-theming add-on required.
 
@@ -142,20 +142,14 @@ You can turn individual features on or off in `about:config` without editing any
 
 | Script | What it adds |
 | :--- | :--- |
-| `chrome/JS/buttonEvents.uc.js` | Live sidebar pin (`📌`) toggle; aligns Search/All Tabs next to Private Tab; middle-click address bar copies URL; right-click Reload bypasses cache; double-click sidebar header switches left/right side |
-| `chrome/JS/KeyChanger.uc.js` + `chrome/JS/_keychanger.js` | Custom keyboard shortcuts (see table below) |
+| `chrome/JS/buttonEvents.uc.js` | Live sidebar pin (`📌`) toggle; aligns Search/All Tabs next to Private Tab; middle-click address bar copies URL; right-click Reload bypasses cache; double-click sidebar header switches left/right side; context-menu View Image Info & Copy Link Text; tab `data-url` sync for per-site colors |
+| `chrome/JS/shortcuts.uc.js` | Lightweight zero-sandbox global keyboard shortcuts (see table below) |
 | `chrome/JS/MouseGestures.uc.js` | Right-drag mouse gestures & right-click + scroll wheel tab switching |
-| `chrome/JS/tabTool.uc.js` | Double-click tab to close, scroll on tab bar to switch tabs, open images in a new tab |
 | `chrome/JS/privateTab.uc.js` | Open a single private tab inside a normal window |
-| `chrome/JS/addMenuPlus.uc.js` + `chrome/JS/_addmenu.js` | Customizable context & toolbar menus |
 | `chrome/JS/BMMultiColumn.uc.js` | Multi-column bookmark menus |
 | `chrome/JS/BookmarkOpt.uc.js` | Faster bookmark adding/updating/copying & bookmarks bar toggle |
-| `chrome/JS/OpenBookModoki.uc.js` | Expanded folder tree and resizable height when editing bookmarks |
-| `chrome/JS/QuickOpen.uc.js` | Quick panel for searching open tabs & history |
-| `chrome/JS/AutoPopup.uc.js` | Automatically opens toolbar menus on hover |
-| `chrome/JS/textLink_e10s.uc.js` | Double-click plain-text URLs on any page to open them |
 
-### Handy Shortcuts (`chrome/JS/_keychanger.js`)
+### Handy Shortcuts (`chrome/JS/shortcuts.uc.js`)
 
 | Shortcut | Action |
 | :--- | :--- |

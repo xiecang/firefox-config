@@ -57,6 +57,16 @@ class FakeNode {
   getAttribute(k) { return this.attrs.get(k) ?? null; }
   appendChild(child) { child.parentNode = this; this.children.push(child); return child; }
   insertBefore(child) { child.parentNode = this; this.children.push(child); return child; }
+  after(child) {
+    if (this.parentNode) {
+      child.parentNode = this.parentNode;
+      const idx = this.parentNode.children.indexOf(this);
+      this.parentNode.children.splice(idx + 1, 0, child);
+    }
+  }
+  remove() {
+    if (this.parentNode) this.parentNode.removeChild(this);
+  }
   removeChild(child) {
     this.children = this.children.filter(c => c !== child);
     child.parentNode = null;
@@ -78,6 +88,8 @@ function createWindowHarness(overrides = {}) {
   const selectedBrowser = makeNode("browser", "browser");
   selectedBrowser.screenX = 0;
   selectedBrowser.screenY = 0;
+  selectedBrowser.clientWidth = 1280;
+  selectedBrowser.clientHeight = 760;
   const browserParent = makeNode("browser-parent", "stack");
   browserParent.appendChild(selectedBrowser);
 
@@ -122,6 +134,7 @@ function createWindowHarness(overrides = {}) {
       toggle: id => sidebarToggles.push(id)
     },
     Services: {
+      locale: { appLocaleAsBCP47: "zh-CN" },
       prefs: {
         getBoolPref: (k, def = false) => (prefs.has(k) ? prefs.get(k) : def),
         setBoolPref: (k, v) => prefs.set(k, v)
@@ -156,6 +169,7 @@ function createWindowHarness(overrides = {}) {
     removeEventListener: (...args) => winNode.removeEventListener(...args),
     Date,
     Math,
+    URL,
     encodeURIComponent,
     console,
     ...overrides
@@ -246,20 +260,19 @@ test("buttonEvents.uc.js fixes Google search URL, urlbar auxclick copy dedup, al
   assert.equal(sidebarBtn.listenerCount("click"), 0);
 });
 
-test("tabTool.uc.js removes tab only once on dblclick, intercepts view image in capture phase, syncs data-url, and cleans up on unload", () => {
+test("buttonEvents.uc.js handles context menu enhancements, syncs tab data-url, and cleans up on unload", () => {
   const progressListeners = new Set();
+  let viewImgCalled = false;
   const tab1 = new FakeNode("tab1", "tab");
-  tab1.isTab = true;
   tab1.url = "https://github.com/xiecang/firefox-config";
   const browser1 = { currentURI: { spec: tab1.url } };
 
   const h = createWindowHarness({
     gContextMenu: {
-      onCanvas: false,
-      mediaURL: "https://example.com/cat.png",
-      principal: { origin: "example" },
-      csp: null,
-      contentData: { referrerInfo: "ref" }
+      onImage: true,
+      onLink: true,
+      linkTextStr: "Firefox Config",
+      viewImageInfo: () => { viewImgCalled = true; }
     }
   });
   h.ctx.gBrowser.tabs = [tab1];
@@ -268,45 +281,70 @@ test("tabTool.uc.js removes tab only once on dblclick, intercepts view image in 
   h.ctx.gBrowser.addTabsProgressListener = l => progressListeners.add(l);
   h.ctx.gBrowser.removeTabsProgressListener = l => progressListeners.delete(l);
 
-  const viewImage = h.makeNode("context-viewimage", "menuitem");
+  const ctxMenu = h.makeNode("contentAreaContextMenu", "menupopup");
+  const copyImg = h.makeNode("context-copyimage", "menuitem");
+  const copyLink = h.makeNode("context-copylink", "menuitem");
+  ctxMenu.appendChild(copyImg);
+  ctxMenu.appendChild(copyLink);
 
-  const src = fs.readFileSync(path.join(JS_DIR, "tabTool.uc.js"), "utf8");
-  vm.runInNewContext(src, h.ctx, { filename: "tabTool.uc.js" });
+  const src = fs.readFileSync(path.join(JS_DIR, "buttonEvents.uc.js"), "utf8");
+  vm.runInNewContext(src, h.ctx, { filename: "buttonEvents.uc.js" });
 
-  // Initial sync sets data-url on existing tabs, and location change updates it
+  // Initial sync sets data-url and deterministic data-accent (0-11), and location change updates both
   assert.equal(tab1.getAttribute("data-url"), "https://github.com/xiecang/firefox-config");
+  const accent1 = tab1.getAttribute("data-accent");
+  assert.match(accent1, /^(?:[0-9]|1[01])$/);
   for (const listener of progressListeners) {
-    listener.onLocationChange(browser1, null, null, { spec: "https://www.bilibili.com/video/BV1" });
+    browser1.currentURI.spec = "https://www.bilibili.com/video/BV1";
+    listener.onLocationChange(browser1, { isTopLevel: true }, null, { spec: "https://www.bilibili.com/video/BV1" });
   }
   assert.equal(tab1.getAttribute("data-url"), "https://www.bilibili.com/video/BV1");
+  const accent2 = tab1.getAttribute("data-accent");
+  assert.match(accent2, /^(?:[0-9]|1[01])$/);
+  // Subframe (iframe) navigation must NOT overwrite top-level tab data-url or data-accent
+  for (const listener of progressListeners) {
+    listener.onLocationChange(browser1, { isTopLevel: false }, null, { spec: "https://s1.hdslb.com/iframe.html" });
+  }
+  assert.equal(tab1.getAttribute("data-url"), "https://www.bilibili.com/video/BV1");
+  assert.equal(tab1.getAttribute("data-accent"), accent2);
+  for (const listener of progressListeners) {
+    browser1.currentURI.spec = "https://search.bilibili.com/all?keyword=test";
+    listener.onLocationChange(browser1, { isTopLevel: true }, null, { spec: "https://search.bilibili.com/all?keyword=test" });
+  }
+  assert.equal(tab1.getAttribute("data-accent"), accent2);
 
-  h.tabContainer.dispatch("dblclick", { button: 0, ctrlKey: false, target: tab1 });
-  assert.equal(h.removedTabs.length, 1);
-  assert.equal(h.removedTabs[0].tab, tab1);
-  assert.equal(h.removedTabs[0].opts.animate, true);
+  // Context menu items injected & visibility synced
+  const viewImgItem = ctxMenu.children.find(c => c.id === "uc-context-view-image-info");
+  const copyLinkTextItem = ctxMenu.children.find(c => c.id === "uc-context-copy-link-text");
+  assert.ok(viewImgItem);
+  assert.ok(copyLinkTextItem);
 
-  const ev = viewImage.dispatch("command", { button: 0 });
-  assert.equal(ev.immediateStopped, true);
-  assert.equal(h.openedTabs.length, 1);
-  assert.equal(h.openedTabs[0].url, "https://example.com/cat.png");
-  assert.equal(h.openedTabs[0].where, "tab");
+  ctxMenu.dispatch("popupshowing");
+  assert.equal(viewImgItem.hidden, false);
+  assert.equal(copyLinkTextItem.hidden, false);
 
-  h.tabContainer.dispatch("wheel", { deltaY: 120 });
-  assert.deepEqual(h.advanced, [{ dir: 1, wrap: true }]);
+  viewImgItem.dispatch("command");
+  assert.equal(viewImgCalled, true);
+
+  copyLinkTextItem.dispatch("command");
+  assert.equal(h.copied.at(-1), "Firefox Config");
 
   h.winNode.dispatch("unload");
-  assert.equal(h.tabContainer.listenerCount("dblclick"), 0);
-  assert.equal(viewImage.listenerCount("command"), 0);
   assert.equal(progressListeners.size, 0);
+  assert.equal(ctxMenu.children.find(c => c.id === "uc-context-view-image-info"), undefined);
 });
 
-test("MouseGestures.uc.js runs RDR once, uses SidebarController & wheel, and cleans up on window unload", () => {
+test("MouseGestures.uc.js attaches mousemove on demand, sizes canvas to viewport, removes dead Pocket gestures, and cleans up on unload", () => {
   const h = createWindowHarness();
   const src = fs.readFileSync(path.join(JS_DIR, "MouseGestures.uc.js"), "utf8");
   vm.runInNewContext(src, h.ctx, { filename: "MouseGestures.uc.js" });
 
   const mg = h.ctx.ucjsMouseGestures;
   assert.ok(mg);
+  assert.equal(mg.GESTURES.RULD, undefined);
+  assert.equal(mg.GESTURES.RULDR, undefined);
+  // No permanent mousemove listener before right-button drag starts
+  assert.equal(h.tabpanels.listenerCount("mousemove"), 0);
 
   // RDR closes tabs to the end ONCE (no triple call)
   mg.GESTURES.RDR.cmd();
@@ -317,10 +355,21 @@ test("MouseGestures.uc.js runs RDR once, uses SidebarController & wheel, and cle
   mg.GESTURES.LD.cmd();
   assert.deepEqual(h.sidebarToggles, ["viewHistorySidebar"]);
 
+  // Right-drag attaches mousemove once, creates viewport-sized canvas, and detaches on mouseup
+  h.tabpanels.dispatch("mousedown", { button: 2, screenX: 100, screenY: 100 });
+  assert.equal(h.tabpanels.listenerCount("mousemove"), 1);
+  h.tabpanels.dispatch("mousemove", { screenX: 140, screenY: 100 });
+  const canvas = mg.xdTrailArea?.children?.[0];
+  assert.equal(canvas?.getAttribute("width"), "1280");
+  assert.equal(canvas?.getAttribute("height"), "760");
+  h.tabpanels.dispatch("mouseup", { button: 2, screenX: 140, screenY: 100 });
+  assert.equal(h.tabpanels.listenerCount("mousemove"), 0);
+
   // Right-button + wheel switches tabs via modern 'wheel' event
   h.tabpanels.dispatch("mousedown", { button: 2, screenX: 100, screenY: 100 });
   h.tabpanels.dispatch("wheel", { deltaY: 50 });
   assert.deepEqual(h.advanced, [{ dir: 1, wrap: true }]);
+  assert.equal(h.tabpanels.listenerCount("mousemove"), 0);
 
   // Window unload cleans up listeners on tabpanels
   h.winNode.dispatch("unload");
@@ -328,33 +377,51 @@ test("MouseGestures.uc.js runs RDR once, uses SidebarController & wheel, and cle
   assert.equal(h.tabpanels.listenerCount("mousedown"), 0);
 });
 
-test("_keychanger.js supports relevantGlobal on Alt+P, preserves URLs on Alt+V, and uses \\n for Markdown links", () => {
+test("shortcuts.uc.js matches by event.code (macOS Option safe), handles Alt+P/Alt+V/Markdown copy, and cleans up on unload", () => {
   const h = createWindowHarness();
-  h.ctx.keys = {};
   h.ctx.gBrowser.tabs = [
     { label: "A", url: "https://a.test" },
     { label: "B", url: "https://b.test" }
   ];
 
-  const src = fs.readFileSync(path.join(JS_DIR, "_keychanger.js"), "utf8");
-  vm.runInNewContext(src, h.ctx, { filename: "_keychanger.js" });
+  const src = fs.readFileSync(path.join(JS_DIR, "shortcuts.uc.js"), "utf8");
+  vm.runInNewContext(src, h.ctx, { filename: "shortcuts.uc.js" });
 
-  // Alt+P uses relevantGlobal (Firefox 152+)
+  assert.ok(h.ctx.xcShortcuts);
+
+  // Alt+P uses relevantGlobal (Firefox 152+) and works even when macOS produces "π" as event.key
   let pageInfoCalled = false;
-  h.ctx.keys["Alt+P"]({ target: { relevantGlobal: { BrowserPageInfo: () => { pageInfoCalled = true; } } } });
+  h.winNode.dispatch("keydown", {
+    altKey: true,
+    code: "KeyP",
+    key: "π",
+    target: { relevantGlobal: { BrowserPageInfo: () => { pageInfoCalled = true; } } }
+  });
   assert.equal(pageInfoCalled, true);
 
-  // Alt+V handles full URL without corrupting via encodeURIComponent and accepts event safely
+  // Alt+V handles full URL without corrupting via encodeURIComponent
   h.ctx.readFromClipboard = () => "https://github.com/MrOtherGuy/fx-autoconfig";
-  h.ctx.keys["Alt+V"]({ preventDefault() {}, stopPropagation() {} });
+  h.winNode.dispatch("keydown", { altKey: true, code: "KeyV", key: "√" });
   assert.equal(h.openedTabs.at(-1).url, "https://github.com/MrOtherGuy/fx-autoconfig");
 
   // Alt+V handles plain search query
   h.ctx.readFromClipboard = () => "firefox rdp";
-  h.ctx.keys["Alt+V"]({ preventDefault() {}, stopPropagation() {} });
+  h.winNode.dispatch("keydown", { altKey: true, code: "KeyV", key: "√" });
   assert.equal(h.openedTabs.at(-1).url, "https://www.google.com/search?q=firefox%20rdp");
 
-  // Ctrl+Shift+Alt+C uses \n line breaks
-  h.ctx.keys["Ctrl+Shift+Alt+C"]();
+  // Alt+C copies current tab as Markdown
+  h.winNode.dispatch("keydown", { altKey: true, code: "KeyC", key: "ç" });
+  assert.equal(h.copied.at(-1), "[Example Title](https://example.com/page)");
+
+  // Ctrl+Shift+Alt+C copies all tabs with \n line breaks
+  h.winNode.dispatch("keydown", { ctrlKey: true, altKey: true, shiftKey: true, code: "KeyC", key: "Ç" });
   assert.equal(h.copied.at(-1), "[A](https://a.test)\n[B](https://b.test)\n");
+
+  // F2 advances to previous tab
+  h.winNode.dispatch("keydown", { code: "F2", key: "F2" });
+  assert.deepEqual(h.advanced.at(-1), { dir: -1, wrap: true });
+
+  // Unload cleans up keydown listener
+  h.winNode.dispatch("unload");
+  assert.equal(h.winNode.listenerCount("keydown"), 0);
 });

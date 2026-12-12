@@ -190,12 +190,8 @@ async function cmdInspect(opts) {
 
       const ui = {
         hasButtonEvents: !!win?.xcButtonEvents,
-        hasTabTools: !!win?.xcTabTools,
+        hasShortcuts: !!win?.xcShortcuts,
         hasMouseGestures: !!win?.ucjsMouseGestures,
-        hasKeyChanger: !!win?.KeyChanger,
-        keyChangerFile: win?.KeyChanger?.FILE?.path || null,
-        hasAddMenu: !!win?.addMenu,
-        addMenuFile: win?.addMenu?.FILE?.path || null,
         hasPrivateTab: !!win?.privateTab,
         hasBookmarkOpt: !!win?.BookmarkOpt || !!win?.bookmarkOpt,
         hasBMMultiColumn: !!win?.BMMultiColumn,

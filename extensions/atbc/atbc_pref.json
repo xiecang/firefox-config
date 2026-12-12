@@ -3,7 +3,7 @@
   "theme:popupBorder": 5,
   "theme:sidebar": 0,
   "theme:sidebarBorder": 6,
-  "theme:tabSelected": 10,
+  "theme:tabSelected": 0,
   "theme:tabSelectedBorder": 0,
   "theme:tabbar": 0,
   "theme:tabbarBorder": 0,

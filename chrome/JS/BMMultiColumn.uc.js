@@ -5,11 +5,12 @@
 // @author          Ryan, ding
 // @include         main
 // @charset         UTF-8
-// @version         2026.04.10
-// @compatibility   Firefox 133
+// @version         2026.12.12
+// @compatibility   Firefox 161
 // @async
 // @shutdown        window.BMMultiColumn?.destroy?.();
 // @homepageURL     https://github.com/benzBrake/FirefoxCustomize/blob/master/userChromeJS
+// @note            2026-12-12 适配 Firefox 161：已挂载节点零轮询直绑、补充 shadowRoot/scrollBox 空值保护、移除只读 clientWidth 无效赋值
 // @note            2026.08.10 修复 Loader 热重载时重复 destroy，并避免多窗口提前注销共享样式和延迟清理污染新实例
 // @note            2026.04.09 兼容新版 Firefox 书签菜单宽度规则，修复多列书签标题被撑宽后显示不全
 // @note            2025.07.03 修复书签工具栏溢出菜单显示不全 #50
@@ -95,10 +96,18 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (css
             //wait till construction of bookmarksBarContent is completed.
             for (var i = 0; i < this.menupopup.length; i++) {
                 clearInterval(this.timer[i]);
+                this.timer[i] = null;
+                var existing = document.getElementById(this.menupopup[i]);
+                if (existing) {
+                    existing.addEventListener('popupshowing', this, false);
+                    existing.addEventListener('DOMMenuItemActive', this, false);
+                    continue;
+                }
                 this.count[i] = 0;
                 this.timer[i] = setInterval(function (self, i) {
                     if (self._destroyed || ++self.count[i] > 50 || document.getElementById(self.menupopup[i])) {
                         clearInterval(self.timer[i]);
+                        self.timer[i] = null;
                         var menupopup = document.getElementById(self.menupopup[i]);
                         if (!self._destroyed && menupopup) {
                             menupopup.addEventListener('popupshowing', self, false);
@@ -147,7 +156,8 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (css
             }
         },
         initHorizontalScroll (event) {
-            let scrollBox = event.originalTarget.scrollBox;
+            let scrollBox = event.originalTarget?.scrollBox;
+            if (!scrollBox?.scrollbox) return;
             scrollBox.scrollbox.style.setProperty("overflow-y", "auto", "important");
             scrollBox.scrollbox.style.setProperty("margin-top", "0", "important");
             scrollBox.scrollbox.style.setProperty("margin-bottom", "0", "important");
@@ -181,13 +191,14 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (css
                     }
                 }
             }.bind(event.originalTarget);
-            scrollBox._scrollButtonUp.style.display = "none";
-            scrollBox._scrollButtonDown.style.display = "none";
+            if (scrollBox._scrollButtonUp) scrollBox._scrollButtonUp.style.display = "none";
+            if (scrollBox._scrollButtonDown) scrollBox._scrollButtonDown.style.display = "none";
         },
         initMultiColumn (menupopup) {
+            if (!menupopup?.shadowRoot) return;
             menupopup.style.maxWidth = "calc(100vw - 20px)";
             let arrowscrollbox = menupopup.shadowRoot.querySelector("::part(arrowscrollbox)");
-            let scrollbox = arrowscrollbox.shadowRoot.querySelector('[part~=scrollbox]');
+            let scrollbox = arrowscrollbox?.shadowRoot?.querySelector('[part~=scrollbox]');
             if (scrollbox) {
                 Object.assign(scrollbox.style, {
                     minHeight: "21px",
@@ -201,7 +212,7 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (css
                 arrowscrollbox.style.width = "auto";
                 arrowscrollbox.style.maxHeight = "calc(100vh - 129px)";
                 let slot = scrollbox.querySelector('slot');
-                slot.style.display = "contents";
+                if (slot) slot.style.display = "contents";
                 let maxWidth = calcWidth(-129);
                 let columnWidth = getColumnWidth(menupopup, maxWidth);
                 for (let item = menupopup.firstElementChild; item; item = item.nextElementSibling) {
@@ -217,7 +228,6 @@ location.href.startsWith("chrome://browser/content/browser.x") && (function (css
                     scrollbox.style.setProperty("width", maxWidth + "px");
                 } else {
                     scrollbox.style.setProperty("width", scrollbox.scrollWidth + "px", "important");
-                    scrollbox.clientWidth = scrollbox.scrollWidth;
                 }
                 bindWheelEvent(scrollbox);
             }

@@ -60,6 +60,8 @@ user_pref("userContent.page.proton", true);
 user_pref("browser.tabs.warnOnClose", false);
 user_pref("browser.tabs.warnOnCloseOtherTabs", false);
 user_pref("browser.tabs.closeWindowWithLastTab", false);
+user_pref("browser.tabs.closeTabByDblclick", true);
+user_pref("toolkit.tabbox.switchByScrolling", true);
 user_pref("browser.tabs.insertAfterCurrent", true);
 user_pref("browser.tabs.hoverPreview.enabled", true);
 user_pref("browser.tabs.loadBookmarksInTabs", true);
@@ -101,7 +103,6 @@ user_pref("full-screen-api.warning.timeout", 0);
 // -----------------------------------------------------------------------------
 user_pref("browser.startup.homepage_override.mstone", "ignore");
 user_pref("browser.aboutConfig.showWarning", false);
-user_pref("extensions.pocket.enabled", false);
 user_pref("extensions.getAddons.cache.enabled", false);
 user_pref("extensions.getAddons.showPane", false);
 user_pref("extensions.htmlaboutaddons.recommendations.enabled", false);
@@ -109,14 +110,14 @@ user_pref("extensions.htmlaboutaddons.recommendations.enabled", false);
 // 关闭界面推广与功能推荐弹窗（CFR）
 user_pref("browser.newtabpage.activity-stream.asrouter.userprefs.cfr.addons", false);
 user_pref("browser.newtabpage.activity-stream.asrouter.userprefs.cfr.features", false);
-user_pref("browser.newtabpage.activity-stream.feeds.telemetry", false);
 user_pref("browser.newtabpage.activity-stream.telemetry", false);
 user_pref("browser.newtabpage.activity-stream.showSponsored", false);
 user_pref("browser.newtabpage.activity-stream.showSponsoredTopSites", false);
 
-// 关闭遥测、实验研究与崩溃自动上报
+// 关闭遥测、每日活跃上报、实验研究与崩溃自动上报
 user_pref("datareporting.policy.dataSubmissionEnabled", false);
 user_pref("datareporting.healthreport.uploadEnabled", false);
+user_pref("datareporting.usage.uploadEnabled", false);
 user_pref("toolkit.telemetry.unified", false);
 user_pref("toolkit.telemetry.enabled", false);
 user_pref("toolkit.telemetry.server", "data:,");
@@ -126,11 +127,14 @@ user_pref("toolkit.telemetry.shutdownPingSender.enabled", false);
 user_pref("toolkit.telemetry.updatePing.enabled", false);
 user_pref("toolkit.telemetry.bhrPing.enabled", false);
 user_pref("toolkit.telemetry.firstShutdownPing.enabled", false);
-user_pref("toolkit.coverage.opt-out", true);
 user_pref("app.shield.optoutstudies.enabled", false);
 user_pref("app.normandy.enabled", false);
 user_pref("breakpad.reportURL", "");
 user_pref("browser.tabs.crashReporting.sendReport", false);
+
+// 关闭 Firefox 内置本地 AI/ML 后台模型与侧栏 AI 功能，避免额外内存与 CPU 占用
+user_pref("browser.ai.control.default", "blocked");
+user_pref("browser.ml.enable", false);
 
 // -----------------------------------------------------------------------------
 // 5. 开发者与 Chrome 界面调试

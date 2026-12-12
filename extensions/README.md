@@ -6,6 +6,8 @@
 | :--- | :--- | :--- | :--- |
 | **Sidebery** | 垂直树状标签页、多面板工作区、悬停折叠与 Tab Flip | [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/sidebery/) | [`sidebery/sidebery-config.json`](./sidebery/sidebery-config.json) / [`sidebery/sidebery.css`](./sidebery/sidebery.css) |
 | **Adaptive Tab Bar Colour (ATBC)** | （可选）工具栏与侧边栏随网页主色动态变色，不装同样清爽协调 | [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/adaptive-tab-bar-colour/) | [`atbc/atbc_pref.json`](./atbc/atbc_pref.json) |
+| **uBlock Origin** | 广告与追踪过滤、替代 ClearURLs / Google Hit Hider / 知乎弹窗油猴脚本 | [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/ublock-origin/) | [`ublock-origin/ublock-backup.txt`](./ublock-origin/ublock-backup.txt) / [`ublock-origin/my-filters.txt`](./ublock-origin/my-filters.txt) |
+| **Header Editor** | 网络层外链直跳、图片反盗链与 Firefox UA 兼容（替代 `redirect 外链跳转` 油猴脚本） | [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/header-editor/) | [`header-editor/rules.json`](./header-editor/rules.json) / [`header-editor/README.md`](./header-editor/README.md) |
 
 ---
 

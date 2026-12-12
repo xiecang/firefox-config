@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name           Private Tabs
-// @version        1.5.2
+// @version        1.5.3
 // @author         aminomancer
 // @homepage       https://github.com/aminomancer
 // @description    An fx-autoconfig port of [Private Tab](https://github.com/xiaoxiaoflood/firefox-scripts/blob/master/chrome/privateTab.uc.js) by xiaoxiaoflood. Adds buttons and menu items allowing you to open a "private tab" in nearly any circumstance in which you'd be able to open a normal tab. Instead of opening a link in a private window, you can open it in a private tab instead. This will use a special container and prevent history storage, depending on user configuration. You can also toggle tabs back and forth between private and normal mode. This script adds two hotkeys: Ctrl+Alt+P to open a new private tab, and Ctrl+Alt+T to toggle private mode for the active tab. These hotkeys can be configured along with several other options at the top of the script file.
@@ -11,7 +11,8 @@
 // @include        chrome://browser/content/places/bookmarksSidebar.xhtml
 // @include        chrome://browser/content/places/historySidebar.xhtml
 // @include        chrome://browser/content/places/places.xhtml
-// @compatibility  Firefox 152
+// @compatibility  Firefox 161
+// @note           2026-12-12 1.5.3 Prevent multi-window MozTab.prototype.getAttribute patch stacking, add DOM null guards and unload observer cleanup for Firefox 161
 // @note           2026-07-31 1.4.2 Use the public SessionStore.sys.mjs API for Firefox 153 and Firefox 152+ window-global fallbacks
 // @note           2026-07-31 1.4.3 Replace the CSP-blocked PlacesUIUtils eval patch with a scoped loadTabs wrapper
 // @note           2026-07-31 1.4.4 Anchor the toolbar context menu to the clicked button instead of the event-listener object
@@ -126,8 +127,11 @@ class PrivateTabManager {
     this.menuClass = iconsSheet.exists()
       ? `menuitem-iconic privatetab-icon`
       : "";
-    this.orig_getAttribute = MozElements.MozTab.prototype.getAttribute;
+    this.orig_getAttribute =
+      MozElements.MozTab.prototype.getAttribute._privateTabOrig ||
+      MozElements.MozTab.prototype.getAttribute;
     this.init();
+    window.addEventListener("unload", () => this.destroy(), { once: true });
     if (location.href !== "chrome://browser/content/browser.xhtml") {
       return this.exec();
     }
@@ -293,7 +297,7 @@ class PrivateTabManager {
     let privateMask = document.querySelector(
       ".private-browsing-indicator-with-label"
     );
-    privateMask.classList.add("private-mask");
+    privateMask?.classList.add("private-mask");
 
     let btn2 = UC_API.Utils.createElement(document, "toolbarbutton", {
       id: this.BTN2_ID,
@@ -306,7 +310,7 @@ class PrivateTabManager {
 
     btn2.addEventListener("click", this);
 
-    document.getElementById("tabs-newtab-button").after(btn2);
+    document.getElementById("tabs-newtab-button")?.after(btn2);
 
     gBrowser.tabContainer.addEventListener("TabSelect", this);
 
@@ -316,16 +320,25 @@ class PrivateTabManager {
       gBrowser.tabContainer.addEventListener("TabClose", this);
     }
 
-    MozElements.MozTab.prototype.getAttribute = function (att) {
-      if (att == "usercontextid" && this.isToggling) {
-        delete this.isToggling;
-        return window.privateTab.orig_getAttribute.call(this, att) ==
-          window.privateTab.container.userContextId
-          ? 0
-          : window.privateTab.container.userContextId;
-      }
-      return window.privateTab.orig_getAttribute.call(this, att);
-    };
+    if (!MozElements.MozTab.prototype.getAttribute._privateTabPatched) {
+      const origGetAttribute = this.orig_getAttribute;
+      const patchedGetAttribute = function (att) {
+        if (att == "usercontextid" && this.isToggling) {
+          delete this.isToggling;
+          const tabWin = this.documentGlobal || this.relevantGlobal || this.ownerGlobal || this.ownerDocument?.defaultView;
+          const pt = tabWin?.privateTab;
+          if (pt?.container) {
+            return origGetAttribute.call(this, att) == pt.container.userContextId
+              ? 0
+              : pt.container.userContextId;
+          }
+        }
+        return origGetAttribute.call(this, att);
+      };
+      patchedGetAttribute._privateTabPatched = true;
+      patchedGetAttribute._privateTabOrig = origGetAttribute;
+      MozElements.MozTab.prototype.getAttribute = patchedGetAttribute;
+    }
 
     customElements.get("tabbrowser-tabs").prototype._updateNewTabVisibility =
       function () {
@@ -497,18 +510,39 @@ class PrivateTabManager {
     let TST_ID = "treestyletab@piro.sakura.ne.jp";
     this.setTstStyle(WebExtensionPolicy.getByID(TST_ID)?.getURL());
     if (location.href === "chrome://browser/content/browser.xhtml") {
-      this.Management.on("ready", (_ev, extension) => {
+      this._onExtReady = (_ev, extension) => {
         if (extension.id === TST_ID) this.setTstStyle(extension.getURL());
-      });
-      this.Management.on("uninstall", (_ev, extension) => {
+      };
+      this._onExtUninstall = (_ev, extension) => {
         if (extension.id === TST_ID && this.TST_STYLE) {
           this.sss.unregisterSheet(this.TST_STYLE.uri, this.TST_STYLE.type);
         }
-      });
+      };
+      this.Management.on("ready", this._onExtReady);
+      this.Management.on("uninstall", this._onExtUninstall);
     }
 
     if (!this.config.neverClearData) {
+      this._quitObserved = true;
       Services.obs.addObserver(this, "quit-application-granted");
+    }
+  }
+
+  destroy() {
+    try {
+      CustomizableUI.removeListener(this);
+    } catch (ex) {}
+    if (this._onExtReady) {
+      try { this.Management.off("ready", this._onExtReady); } catch (ex) {}
+      this._onExtReady = null;
+    }
+    if (this._onExtUninstall) {
+      try { this.Management.off("uninstall", this._onExtUninstall); } catch (ex) {}
+      this._onExtUninstall = null;
+    }
+    if (this._quitObserved) {
+      try { Services.obs.removeObserver(this, "quit-application-granted"); } catch (ex) {}
+      this._quitObserved = false;
     }
   }
 
@@ -566,6 +600,7 @@ class PrivateTabManager {
     let privateMask = document.querySelector(
       ".private-browsing-indicator-with-label"
     );
+    if (!privateMask) return;
     if (gBrowser.selectedTab.isToggling) {
       privateMask.setAttribute(
         "enabled",

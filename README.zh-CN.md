@@ -2,7 +2,7 @@
 
 [English](./README.md) | **简体中文**
 
-面向 **macOS + Windows 最新稳定版 Firefox（161+）** 的现代一体化配置包：包含极简壁纸新标签页、兼顾水平与 **Sidebery** 垂直树状标签栏的清爽界面、圆角网页视口、精致菜单图标、12 个实用 `userChromeJS` 脚本，以及零依赖跨平台一键安装脚本。
+面向 **macOS + Windows 最新稳定版 Firefox（161+）** 的现代一体化配置包：包含极简壁纸新标签页、兼顾水平与 **Sidebery** 垂直树状标签栏的清爽界面、圆角网页视口、精致菜单图标、6 个精简高效的 `userChromeJS` 脚本，以及零依赖跨平台一键安装脚本。
 
 > **兼容性说明**：仅针对最新稳定版 Firefox 持续维护（已在 **Firefox 161.0.1** 完成实机验证）。配合 Firefox 内置 **浅色主题（Light）** 即可开箱呈现完整效果，无需额外主题扩展。
 
@@ -138,24 +138,18 @@ node scripts/deploy.mjs --program --clear-cache --restart
 
 ## 内置脚本与快捷键
 
-### 12 个实用 `userChromeJS` 脚本（`chrome/JS/`）
+### 6 个精简高效的 `userChromeJS` 脚本（`chrome/JS/`）
 
 | 脚本 | 说明 |
 | :--- | :--- |
-| `chrome/JS/buttonEvents.uc.js` | 侧栏顶栏 `📌` 一键固定切换；右上角「搜索和管理标签页」与隐私标签同排对齐；中键地址栏复制网址；右键刷新跳过缓存；双击侧栏标题栏切换左右停靠 |
-| `chrome/JS/KeyChanger.uc.js` + `chrome/JS/_keychanger.js` | 自定义全局快捷键（见下表） |
+| `chrome/JS/buttonEvents.uc.js` | 侧栏顶栏 `📌` 一键固定切换；右上角「搜索和管理标签页」与隐私标签同排对齐；中键地址栏复制网址；右键刷新跳过缓存；双击侧栏标题栏切换左右停靠；右键「查看图像信息」与「复制链接文字」；同步标签 `data-url` 驱动按站点彩虹配色 |
+| `chrome/JS/shortcuts.uc.js` | 零沙盒、零 IPC 轻量全局快捷键（见下表） |
 | `chrome/JS/MouseGestures.uc.js` | 右键拖拽鼠标手势与右键滚轮切换标签 |
-| `chrome/JS/tabTool.uc.js` | 双击关闭标签、标签栏滚轮切换标签、新标签页查看图片 |
 | `chrome/JS/privateTab.uc.js` | 在普通窗口内直接打开单个隐私标签页 |
-| `chrome/JS/addMenuPlus.uc.js` + `chrome/JS/_addmenu.js` | 自定义右键与工具栏菜单 |
 | `chrome/JS/BMMultiColumn.uc.js` | 多列书签菜单 |
 | `chrome/JS/BookmarkOpt.uc.js` | 书签添加/更新/复制增强与书签栏快捷切换 |
-| `chrome/JS/OpenBookModoki.uc.js` | 编辑书签时展开完整目录树并支持调整高度 |
-| `chrome/JS/QuickOpen.uc.js` | 快速检索已打开标签与历史记录 |
-| `chrome/JS/AutoPopup.uc.js` | 鼠标悬停工具栏图标自动展开菜单 |
-| `chrome/JS/textLink_e10s.uc.js` | 双击网页中的纯文本链接直接打开 |
 
-### 常用快捷键速查（`chrome/JS/_keychanger.js`）
+### 常用快捷键速查（`chrome/JS/shortcuts.uc.js`）
 
 | 快捷键 | 功能 |
 | :--- | :--- |

@@ -5,9 +5,10 @@
 // @author               紫云飞&黒仪大螃蟹 / xiecang
 // @homepageURL          https://github.com/xiecang/firefox-config
 // @include              chrome://browser/content/browser.xhtml
-// @compatibility        Firefox 152
-// @version              2026.12.06
+// @compatibility        Firefox 161
+// @version              2026.12.12
 // @charset              UTF-8
+// @note                 2026-12-12 移除常驻 mousemove 重复监听（改为右键按下按需绑定）、按视口尺寸创建轨迹画布降显存、清理已下线 Pocket 手势
 // @note                 2026-12-06 修复重复关闭右侧标签、改用 wheel 事件与 SidebarController、修正 unload 清理与配置文件路径、移除废弃 -moz-box CSS
 // ==/UserScript==
 
@@ -19,7 +20,7 @@
     }
 
     function createMouseGestures() {
-        const EVENT_TYPES = ["mousedown", "mousemove", "mouseup", "contextmenu", "wheel"];
+        const EVENT_TYPES = ["mousedown", "mouseup", "contextmenu", "wheel"];
 
         const ucjsMouseGestures = {
             lastX: 0,
@@ -90,9 +91,6 @@
                 "RLRL": { name: "重启浏览器", cmd: () => Services.startup.quit(Services.startup.eRestart | Services.startup.eAttemptQuit) },
                 "LRLR": { name: "重启浏览器", cmd: () => Services.startup.quit(Services.startup.eRestart | Services.startup.eAttemptQuit) },
 
-                "RULD": { name: "添加到稍后阅读", cmd: () => document.getElementById("pageAction-urlbar-_cd7e22de-2e34-40f0-aeff-cec824cbccac_")?.click() },
-                "RULDR": { name: "添加到稍后阅读", cmd: () => document.getElementById("pageAction-urlbar-_cd7e22de-2e34-40f0-aeff-cec824cbccac_")?.click() },
-
                 "LDL": {
                     name: "关闭左侧标签页",
                     cmd: () => {
@@ -124,6 +122,10 @@
                 window.addEventListener("unload", this._onUnload, { once: true });
             },
 
+            _detachMoveListener() {
+                (gBrowser?.mPanelContainer || gBrowser?.tabpanels)?.removeEventListener("mousemove", this, false);
+            },
+
             destroy() {
                 if (this._statusTimer) {
                     clearTimeout(this._statusTimer);
@@ -138,8 +140,8 @@
                     EVENT_TYPES.forEach((type) => {
                         gBrowser.tabpanels.removeEventListener(type, this, true);
                     });
-                    gBrowser.tabpanels.removeEventListener("mousemove", this, false);
                 }
+                this._detachMoveListener();
                 if (this._onUnload) {
                     window.removeEventListener("unload", this._onUnload);
                     this._onUnload = null;
@@ -176,8 +178,10 @@
                             if (!this.xdTrailArea) {
                                 this.xdTrailArea = document.createXULElement("hbox");
                                 const canvas = document.createElementNS("http://www.w3.org/1999/xhtml", "canvas");
-                                canvas.setAttribute("width", window.screen.width);
-                                canvas.setAttribute("height", window.screen.height);
+                                const width = gBrowser.selectedBrowser.clientWidth || window.innerWidth || window.screen.width;
+                                const height = gBrowser.selectedBrowser.clientHeight || window.innerHeight || window.screen.height;
+                                canvas.setAttribute("width", width);
+                                canvas.setAttribute("height", height);
                                 this.xdTrailAreaContext = canvas.getContext("2d");
                                 this.xdTrailArea.style.cssText =
                                     "-moz-user-focus: none !important; user-select: none !important; box-sizing: border-box !important; pointer-events: none !important; margin: 0 !important; padding: 0 !important; width: 100% !important; height: 100% !important; border: none !important; box-shadow: none !important; overflow: hidden !important; background: none !important; opacity: 1 !important; position: fixed !important; z-index: 2147483647 !important; display: block !important;";
@@ -249,6 +253,7 @@
             },
 
             stopGesture() {
+                this._detachMoveListener();
                 if (this.GESTURES[this.directionChain]) {
                     this.GESTURES[this.directionChain].cmd();
                 }

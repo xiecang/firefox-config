@@ -22,10 +22,11 @@ userChromeJS.BookmarkOpt.insertBookmarkByMiddleClickIconOnly: 中键点击书签
 // @include         chrome://browser/content/bookmarks/bookmarksPanel.xul
 // @include         chrome://browser/content/places/historySidebar.xhtml
 // @include         chrome://browser/content/history/history-panel.xul
-// @version         1.4.12
-// @compatibility   Firefox 74
+// @version         1.4.13
+// @compatibility   Firefox 161
 // @shutdown        window.BookmarkOpt?.destroy?.();
 // @homepageURL     https://github.com/benzBrake/FirefoxCustomize/tree/master/userChromeJS
+// @note 2026-12-12 1.4.13 适配 Firefox 161：修复选择器括号 bug、diabled 拼写、重复 accesskey、copy 回调 args 未定义、locale 读取与 relevantGlobal/空值保护，移除废弃 ChromeUtils.import 回退
 // @note 2026-11-13 修复身份标签页等右键子菜单冒泡时误插入“添加书签到此处”
 // @note            1.4.11 在书签按钮菜单的“管理书签”后添加“添加书签到此处”
 // @note            1.4.10 修复 Loader 热重载时重复 destroy，并按活动窗口数量管理共享样式、组件和 PlacesUIUtils 补丁
@@ -89,8 +90,8 @@ userChromeJS.BookmarkOpt.insertBookmarkByMiddleClickIconOnly: 中键点击书签
         }
     }
 
-    let _LOCALE = Services.prefs.getCharPref("general.useragent.locale", "zh-CN");
-    const LOCALE = LANG.hasOwnProperty(_LOCALE) ? _LOCALE : 'zh-CN'
+    const _appLocale = (Services.locale?.appLocaleAsBCP47 || "zh-CN").toLowerCase();
+    const LOCALE = _appLocale.startsWith("zh") ? "zh-CN" : "en-US";
 
     // 右键菜单
     const PLACES_CONTEXT_ITEMS = [{
@@ -131,8 +132,7 @@ userChromeJS.BookmarkOpt.insertBookmarkByMiddleClickIconOnly: 中键点击书签
         text: "[%TITLE%](%URL%)",
         oncommand: function (event) {
             window.BookmarkOpt.operate(event, 'copyUrl', event.target.parentNode.triggerNode)
-        },
-        accesskey: "L"
+        }
     }, {
         class: 'placesContext_showNodeInfo',
         label: $L("show node type"),
@@ -290,29 +290,35 @@ userChromeJS.BookmarkOpt.insertBookmarkByMiddleClickIconOnly: 中键点击书签
             switch (location.href) {
                 case this.X_MAIN:
                     let urlbar = $('urlbar');
-                    if (!urlbar.getAttribute("bmopt-inited")) {
+                    if (urlbar && !urlbar.getAttribute("bmopt-inited")) {
                         add_events(urlbar, 'dblclick', this, false);
                         urlbar.setAttribute('bmopt-inited', true);
                     }
                     let placesToolbar = $('PlacesToolbar');
-                    if (!placesToolbar.getAttribute("bmopt-inited")) {
+                    if (placesToolbar && !placesToolbar.getAttribute("bmopt-inited")) {
                         add_events(placesToolbar, ['popupshowing', 'popuphidden'], this, false);
                         placesToolbar.setAttribute('bmopt-inited', true);
-                        this.PlacesChevronObserver = new MutationObserver(mutations => {
-                            mutations.forEach(mutation => {
-                                if (mutation.type === 'attributes' && mutation.attributeName === 'collapsed') {
-                                    if (mutation.target.getAttribute("collapsed") === "true") {
-                                        this.isObservingPlacesChevron = false;
-                                        remove_events(mutation.target, ['mouseover'], this, false);
-                                    } else {
-                                        this.isObservingPlacesChevron = true;
-                                        add_events(mutation.target, 'mouseover', this, false);
+                        const placesChevron = $("PlacesChevron");
+                        if (placesChevron) {
+                            this.PlacesChevronObserver = new MutationObserver(mutations => {
+                                mutations.forEach(mutation => {
+                                    if (mutation.type === 'attributes' && mutation.attributeName === 'collapsed') {
+                                        if (mutation.target.getAttribute("collapsed") === "true") {
+                                            this.isObservingPlacesChevron = false;
+                                            remove_events(mutation.target, ['mouseover'], this, false);
+                                        } else {
+                                            this.isObservingPlacesChevron = true;
+                                            add_events(mutation.target, 'mouseover', this, false);
+                                        }
                                     }
-                                }
-                            })
-                        });
-                        this.PlacesChevronObserver.observe($("PlacesChevron"), { attributes: true });
-                        add_events($('PlacesChevronPopup'), 'popuphidden', this, false);
+                                })
+                            });
+                            this.PlacesChevronObserver.observe(placesChevron, { attributes: true });
+                        }
+                        const placesChevronPopup = $('PlacesChevronPopup');
+                        if (placesChevronPopup) {
+                            add_events(placesChevronPopup, 'popuphidden', this, false);
+                        }
                     }
                     let bookmarksPopup = $('BMB_bookmarksPopup');
                     if (bookmarksPopup && !bookmarksPopup.getAttribute("bmopt-inited")) {
@@ -351,7 +357,7 @@ userChromeJS.BookmarkOpt.insertBookmarkByMiddleClickIconOnly: 中键点击书签
                 case this.X_HISTORY_SB:
                 case this.XUL_HISTORY_SB:
                     let placesContext = $('placesContext');
-                    if (!placesContext.getAttribute("bmopt-inited")) {
+                    if (placesContext && !placesContext.getAttribute("bmopt-inited")) {
                         const ins = $("placesContext_createBookmark");
                         PLACES_CONTEXT_ITEMS.forEach(prop => {
                             let item = create_el('menuitem', prop, document);
@@ -383,7 +389,7 @@ userChromeJS.BookmarkOpt.insertBookmarkByMiddleClickIconOnly: 中键点击书签
         },
         handleEvent (event) {
             const { target, button, type } = event;
-            const targetWin = target.documentGlobal || target.ownerGlobal || target.ownerDocument?.defaultView || window;
+            const targetWin = target.documentGlobal || target.relevantGlobal || target.ownerGlobal || target.ownerDocument?.defaultView || window;
             const { document: doc, setToolbarVisibility } = targetWin;
             switch (type) {
                 case 'unload':
@@ -434,10 +440,10 @@ userChromeJS.BookmarkOpt.insertBookmarkByMiddleClickIconOnly: 中键点击书签
                 case 'dblclick':
                     if (target.id !== "urlbar" && target.id !== "urlbar-input" && target.id !== "BookmarkOpt-Toggle-PersonalToolbar") return;
                     if (Services.prefs.getBoolPref('userChromeJS.BookmarkOpt.doubleClickToShow', true)) {
-                        target.diabled = true;
+                        target.disabled = true;
                         setTimeout(function () {
                             var bar = $("PersonalToolbar", doc);
-                            setToolbarVisibility(bar, !!bar.collapsed);
+                            if (bar) setToolbarVisibility(bar, !!bar.collapsed);
                             target.disabled = false;
                         }, 50);
                         break;
@@ -513,7 +519,8 @@ userChromeJS.BookmarkOpt.insertBookmarkByMiddleClickIconOnly: 中键点击书签
                     if (target.id === "PlacesChevron") {
                         if (target.getAttribute("open") === "true") return;
                         const menupopup = target.querySelector(":scope > menupopup");
-                        const targetWin = target.documentGlobal || target.ownerGlobal || target.ownerDocument?.defaultView || window;
+                        if (!menupopup) return;
+                        const targetWin = target.documentGlobal || target.relevantGlobal || target.ownerGlobal || target.ownerDocument?.defaultView || window;
                         const isRightHalf = event.clientX > (targetWin.innerWidth / 2);
                         const isBottomHalf = event.clientY > (targetWin.innerHeight / 2);
                         if (isRightHalf && !isBottomHalf) {
@@ -622,7 +629,7 @@ userChromeJS.BookmarkOpt.insertBookmarkByMiddleClickIconOnly: 中键点击书签
                     }
                     copy_text(strs.join("\n"));
                     if (callback) {
-                        callback(...args);
+                        callback(strs);
                     }
                     function convertText (node, text) {
                         return text.replace(BookmarkOpt.regexp, function (str) {
@@ -698,9 +705,7 @@ userChromeJS.BookmarkOpt.insertBookmarkByMiddleClickIconOnly: 中键点击书签
 }
     `, function imp (name) {
     if (name in globalThis) return globalThis[name];
-    var url = `resource:///modules/${name}.`;
-    try { var exp = ChromeUtils.importESModule(url + "sys.mjs"); }
-    catch { exp = ChromeUtils.import(url + "jsm"); }
+    var exp = ChromeUtils.importESModule(`resource:///modules/${name}.sys.mjs`);
     return exp[name];
 }, ([first, ...rest]) => first ? first.toUpperCase() + rest.join('') : '', (css) => {
     let sss = Cc["@mozilla.org/content/style-sheet-service;1"].getService(Ci.nsIStyleSheetService);
@@ -719,7 +724,7 @@ userChromeJS.BookmarkOpt.insertBookmarkByMiddleClickIconOnly: 中键点击书签
 }, (id, aDoc) => {
     id = id || "";
     let doc = aDoc || document;
-    if (id.includes("[" || id.includes("."))) {
+    if (id.includes("[") || id.includes(".")) {
         return doc.querySelector(id);
     }
     return doc.getElementById(id.startsWith("#") ? id.substring(1) : id);
