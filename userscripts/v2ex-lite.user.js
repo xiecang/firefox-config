@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         V2EX Lite
 // @namespace    https://github.com/xiecang/firefox-config
-// @version      1.3.3
-// @description  安静克制的零依赖 V2EX 增强：舒适头像尺寸、每日自动签到、OP 徽章、V2EX 记事本云同步用户标签（兼容原 V2Next `--用户标签--` 存储格式）、Imgur 第三方反代、楼中楼嵌套树（与官方共存）、Base64 一键解码
+// @version      1.4.3
+// @description  安静克制的零依赖 V2EX 增强：V2Next 同款统一头像尺寸、每日自动签到、OP 徽章、V2EX 记事本云同步用户标签（兼容原 V2Next `--用户标签--` 存储格式）、Imgur 第三方反代、跨页合并与圆角树状楼中楼（与官方共存）、Base64 一键解码
 // @author       xiecang
 // @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij4gPGRlZnM+IDxsaW5lYXJHcmFkaWVudCBpZD0iYmciIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIj4gPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iI2ZmZmZmZiIvPiA8c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiNlYmVkZjAiLz4gPC9saW5lYXJHcmFkaWVudD4gPGxpbmVhckdyYWRpZW50IGlkPSJmZyIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiPiA8c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjMWQxZDFmIi8+IDxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzQ4NDg0YSIvPiA8L2xpbmVhckdyYWRpZW50PiA8L2RlZnM+IDxyZWN0IHg9IjIiIHk9IjIiIHdpZHRoPSI2MCIgaGVpZ2h0PSI2MCIgcng9IjE0IiBmaWxsPSJ1cmwoI2JnKSIvPiA8cmVjdCB4PSIyLjUiIHk9IjIuNSIgd2lkdGg9IjU5IiBoZWlnaHQ9IjU5IiByeD0iMTMuNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjY2ZkNGRjIi8+IDxwYXRoIGQ9Ik0xNi4yIDE2aDIxLjVjMS4xIDAgMi4xLjUgMi44IDEuM2wxMS4yIDEyLjZjMS4xIDEuMiAxLjEgMyAwIDQuMkw0MC41IDQ2LjdjLS43LjgtMS43IDEuMy0yLjggMS4zSDE2LjJjLTEgMC0xLjktLjgtMS45LTEuOVYzNmgyMC40bDMuOC00LTMuOC00SDE0LjNWMTcuOWMwLTEgLjktMS45IDEuOS0xLjl6IiBmaWxsPSJ1cmwoI2ZnKSIvPiA8L3N2Zz4=
 // @match        https://v2ex.com/*
@@ -21,15 +21,16 @@
     const TAG_CACHE_KEY = "xc_v2ex_notes_tags_cache";
     const TAG_PREFIX = "--用户标签--";
     const TAG_CACHE_TTL_MS = 5 * 60 * 1000;
+    const MAX_MERGE_PAGES = 10;
 
     const DEFAULT_CFG = {
         // "auto": 仅在原生平铺模式启用轻量嵌套树，检测到 V2EX 官方楼中楼时始终让位共存；"flat": 关闭脚本嵌套
         threadMode: "auto",
+        // 跨页合并回复（最多自动合并 10 页，支持跨页楼中楼）
+        mergePages: true,
         // Imgur 第三方反代开关（false: 仅在原图加载失败时自动兜底；true: 主动替换）
         replaceImgur: false,
-        imgurProxy: "https://images.weserv.nl/?url=",
-        // 舒适头像尺寸（列表 38px / 主楼 48px / 平铺回复 36px / 嵌套回复 28px；官方楼中楼下仅润色圆角）
-        comfortableAvatars: true
+        imgurProxy: "https://images.weserv.nl/?url="
     };
 
     function loadJson(key, fallback) {
@@ -89,7 +90,8 @@
                 --xc-v2-op-fg: #1d4ed8;
                 --xc-v2-tag-bg: rgba(71, 85, 105, 0.11);
                 --xc-v2-tag-fg: #334155;
-                --xc-v2-thread-line: rgba(100, 116, 139, 0.22);
+                --xc-v2-thread-line: rgba(100, 116, 139, 0.28);
+                --xc-v2-thread-line-hot: rgba(71, 85, 105, 0.55);
                 --xc-v2-decode-bg: rgba(15, 118, 110, 0.06);
                 --xc-v2-decode-fg: #115e59;
                 --xc-v2-toast-bg: #1e293b;
@@ -100,15 +102,16 @@
                 --xc-v2-op-fg: #93c5fd;
                 --xc-v2-tag-bg: rgba(148, 163, 184, 0.16);
                 --xc-v2-tag-fg: #cbd5e1;
-                --xc-v2-thread-line: rgba(148, 163, 184, 0.22);
+                --xc-v2-thread-line: rgba(148, 163, 184, 0.28);
+                --xc-v2-thread-line-hot: rgba(203, 213, 225, 0.55);
                 --xc-v2-decode-bg: rgba(45, 212, 191, 0.09);
                 --xc-v2-decode-fg: #5eead4;
                 --xc-v2-toast-bg: #334155;
                 --xc-v2-toast-fg: #f8fafc;
             }
 
-            /* 1. 舒适头像尺寸（在官方树状楼中楼 .reply-threads:not(.reply-threads-off) 下仅润色圆角，不破坏官方连线坐标） */
-            html.xc-v2-avatars .cell.item img.avatar {
+            /* 1. V2Next 同款统一舒适头像尺寸（列表 38px / 主楼 48px / 全部回复统一 28px，同步覆写官方树变量确保连线零偏位） */
+            .cell.item img.avatar {
                 width: 38px !important;
                 height: 38px !important;
                 max-width: 38px !important;
@@ -117,10 +120,10 @@
                 object-fit: cover;
                 display: block;
             }
-            html.xc-v2-avatars .cell.item > table > tbody > tr > td:first-child {
+            .cell.item > table > tbody > tr > td:first-child {
                 width: 44px !important;
             }
-            html.xc-v2-avatars .header .fr img.avatar {
+            .header .fr img.avatar {
                 width: 48px !important;
                 height: 48px !important;
                 max-width: 48px !important;
@@ -128,32 +131,23 @@
                 border-radius: 8px;
                 object-fit: cover;
             }
-            html.xc-v2-avatars .cell[id^="r_"] img.avatar {
-                border-radius: 6px;
-                object-fit: cover;
+            .reply-threads-d {
+                --tree-root: 28px !important;
+                --tree-avatar: 28px !important;
+                --tree-reach-root: 22px !important;
+                --tree-reach: 22px !important;
             }
-            html.xc-v2-avatars .box:not(.reply-threads) > .cell[id^="r_"] img.avatar,
-            html.xc-v2-avatars .box.reply-threads-off > .cell[id^="r_"] img.avatar {
-                width: 36px !important;
-                height: 36px !important;
-                max-width: 36px !important;
-                max-height: 36px !important;
-                display: block;
+            .cell[id^="r_"] > table > tbody > tr > td:first-child {
+                width: 28px !important;
             }
-            html.xc-v2-avatars .box:not(.reply-threads) > .cell[id^="r_"] > table > tbody > tr > td:first-child,
-            html.xc-v2-avatars .box.reply-threads-off > .cell[id^="r_"] > table > tbody > tr > td:first-child {
-                width: 42px !important;
-            }
-            html.xc-v2-avatars .xc-v2-nested .cell[id^="r_"] img.avatar {
+            .cell[id^="r_"] img.avatar {
                 width: 28px !important;
                 height: 28px !important;
                 max-width: 28px !important;
                 max-height: 28px !important;
                 border-radius: 5px;
+                object-fit: cover;
                 display: block;
-            }
-            html.xc-v2-avatars .xc-v2-nested .cell[id^="r_"] > table > tbody > tr > td:first-child {
-                width: 34px !important;
             }
 
             /* 2. OP 徽章与用户标签（仅在有标签时静默呈现） */
@@ -189,49 +183,96 @@
                 opacity: 0.82;
             }
 
-            /* 悬停楼层时才在右侧 .fr 浮现轻量「标签」操作，静止态完全隐身 */
+            /* 静默常驻轻量标签图标（位于用户名旁，默认低对比常驻，避免悬停闪现分散注意力） */
             .xc-v2-tag-action {
-                margin-right: 10px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                width: 18px;
+                height: 18px;
+                margin-left: 2px;
                 padding: 0;
                 border: none;
+                border-radius: 4px;
                 background: transparent;
-                color: inherit;
-                font-size: 11px;
+                color: var(--color-fade, #94a3b8);
                 cursor: pointer;
-                opacity: 0;
-                transition: opacity 0.15s ease;
+                opacity: 0.48;
+                vertical-align: middle;
+                transition: opacity 0.15s ease, color 0.15s ease, background-color 0.15s ease;
             }
-            .cell[id^="r_"]:hover .xc-v2-tag-action,
-            .cell[id^="r_"]:focus-within .xc-v2-tag-action,
+            .xc-v2-tag-action svg {
+                width: 12px;
+                height: 12px;
+                display: block;
+            }
+            .xc-v2-tag-action:hover,
             .xc-v2-tag-action:focus-visible {
-                opacity: 0.65;
-            }
-            .xc-v2-tag-action:hover {
-                opacity: 1 !important;
-                text-decoration: underline;
+                opacity: 1;
+                color: var(--xc-v2-tag-fg);
+                background: var(--xc-v2-tag-bg);
             }
 
-            /* 3. 轻量楼中楼嵌套树（每层固定小缩进，细导引线，无嵌套卡片盒） */
-            .xc-v2-nested {
-                margin-top: 6px;
-                padding-left: 12px;
-                border-left: 1px solid var(--xc-v2-thread-line);
+            /* 3. 轻量楼中楼嵌套树（父头像正下方连续主干 + 圆角 L 形导引线，末节点自动收口无多余尾线） */
+            .cell[id^="r_"]:has(> .xc-v2-nested:not([data-depth="4"])) > table > tbody > tr > td:first-child {
+                background: linear-gradient(var(--xc-v2-thread-line), var(--xc-v2-thread-line))
+                            14px 32px / 1px calc(100% - 32px) no-repeat;
             }
-            .xc-v2-nested[data-depth="1"] {
-                margin-left: 20px;
+            .xc-v2-nested {
+                --xc-nest-pad: 22px;
+                --xc-nest-reach: 18px;
+                position: relative;
+                margin-top: 0;
+                margin-left: 14px;
+                padding-left: var(--xc-nest-pad);
             }
             .xc-v2-nested[data-depth="2"],
             .xc-v2-nested[data-depth="3"] {
                 margin-left: 14px;
+                --xc-nest-pad: 20px;
+                --xc-nest-reach: 16px;
             }
             .xc-v2-nested[data-depth="4"] {
                 margin-left: 0;
-                padding-left: 8px;
+                --xc-nest-pad: 14px;
+                --xc-nest-reach: 10px;
             }
-            .xc-v2-nested .cell[id^="r_"] {
+            .xc-v2-nested > .cell[id^="r_"] {
+                position: relative;
                 border-bottom: none;
-                padding: 6px 0 4px 4px;
+                padding: 8px 0 4px 0;
                 background: transparent;
+            }
+            .xc-v2-nested > .cell[id^="r_"]:not(:last-child)::before {
+                content: "";
+                position: absolute;
+                top: 0;
+                bottom: 0;
+                left: calc(-1 * var(--xc-nest-pad));
+                width: 1px;
+                background: var(--xc-v2-thread-line);
+                pointer-events: none;
+                transition: background-color 0.15s ease;
+            }
+            .xc-v2-nested > .cell[id^="r_"]::after {
+                content: "";
+                position: absolute;
+                top: 0;
+                left: calc(-1 * var(--xc-nest-pad));
+                width: var(--xc-nest-reach);
+                height: 22px;
+                box-sizing: border-box;
+                border-left: 1px solid var(--xc-v2-thread-line);
+                border-bottom: 1px solid var(--xc-v2-thread-line);
+                border-bottom-left-radius: 10px;
+                pointer-events: none;
+                transition: border-color 0.15s ease;
+            }
+            .xc-v2-nested > .cell[id^="r_"]:hover::before {
+                background: var(--xc-v2-thread-line-hot);
+            }
+            .xc-v2-nested > .cell[id^="r_"]:hover::after {
+                border-color: var(--xc-v2-thread-line-hot);
             }
 
             /* 4. Base64 安静解码条 */
@@ -251,7 +292,16 @@
                 text-decoration: underline;
             }
 
-            /* 5. 轻量通知 */
+            /* 5. 跨页合并提示条 */
+            .xc-v2-merge-note {
+                padding: 8px 12px;
+                font-size: 12px;
+                color: var(--color-fade, #94a3b8);
+                text-align: center;
+                border-top: 1px solid var(--box-border-color, rgba(148, 163, 184, 0.2));
+            }
+
+            /* 6. 轻量通知 */
             .xc-v2-toast {
                 position: fixed;
                 right: 18px;
@@ -266,7 +316,6 @@
             }
         `;
         document.head.appendChild(style);
-        document.documentElement.classList.toggle("xc-v2-avatars", Boolean(config.comfortableAvatars));
     }
 
     function todayKey() {
@@ -585,6 +634,7 @@
                 nestedCount += 1;
                 attachChildren(child, depth + 1);
             }
+            node.cell.classList.add("xc-v2-has-children");
             node.cell.appendChild(wrap);
         };
 
@@ -635,56 +685,197 @@
         container.appendChild(bar);
     }
 
-    function enhanceTopicPage() {
+    function createTagIconButton(username) {
+        const action = document.createElement("button");
+        action.type = "button";
+        action.className = "xc-v2-tag-action";
+        action.title = `为 @${username} 设置标签（也可 Alt+点击用户名）`;
+        action.setAttribute("aria-label", `为 ${username} 设置标签`);
+        action.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8.5V3.5a1 1 0 0 1 1-1h5l5.2 5.2a1 1 0 0 1 0 1.4l-3.6 3.6a1 1 0 0 1-1.4 0L2.5 8.5Z"/><circle cx="5.8" cy="5.8" r="0.9" fill="currentColor" stroke="none"/></svg>`;
+        action.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            promptEditUserTag(username);
+        });
+        return action;
+    }
+
+    function enhanceReplyCell(cell, opName) {
+        if (!cell || cell.dataset.xcV2Enhanced) return;
+        cell.dataset.xcV2Enhanced = "1";
+
+        const authorLink = cell.querySelector("strong a.dark");
+        const author = authorLink?.textContent?.trim() || "";
+        const strongEl = cell.querySelector("strong");
+
+        // V2EX 官方已自带 .badge.op 时不重复插入 OP 徽章
+        if (opName && author === opName && !cell.querySelector(".badge.op, .xc-v2-op-badge")) {
+            const badge = document.createElement("span");
+            badge.className = "xc-v2-op-badge";
+            badge.textContent = "OP";
+            strongEl?.after(badge);
+        }
+
+        if (authorLink && author) {
+            renderUserTag(authorLink, author);
+
+            const headerRow = strongEl?.parentElement;
+            if (headerRow && !headerRow.querySelector(".xc-v2-tag-action")) {
+                const action = createTagIconButton(author);
+                const agoEl = headerRow.querySelector("span.ago");
+                if (agoEl) agoEl.after(action);
+                else headerRow.appendChild(action);
+            }
+        }
+
+        const replyEl = cell.querySelector(".reply_content");
+        if (replyEl) attachBase64Decoder(replyEl);
+        rewriteImgurImages(cell);
+    }
+
+    function findReplyBox() {
+        return (
+            document.querySelector("#topic-replies .box") ||
+            document.querySelector('#Main .box .cell[id^="r_"]')?.closest(".box") ||
+            null
+        );
+    }
+
+    function getPaginationCells(replyBox) {
+        if (!replyBox) return [];
+        return Array.from(replyBox.children).filter(
+            el => el.classList.contains("cell") && !el.id && el.querySelector(".page_current, .page_normal")
+        );
+    }
+
+    async function mergeOtherTopicPages(replyBox, opName) {
+        if (!replyBox || !config.mergePages) return { mergedPages: 1, totalPages: 1 };
+
+        const pagerCells = getPaginationCells(replyBox);
+        if (!pagerCells.length) return { mergedPages: 1, totalPages: 1 };
+
+        const topicMatch = location.pathname.match(/^\/t\/(\d+)/);
+        if (!topicMatch) return { mergedPages: 1, totalPages: 1 };
+        const topicId = topicMatch[1];
+
+        const curPage = Number(pagerCells[0].querySelector(".page_current")?.textContent?.trim()) || 1;
+        const pageNums = new Set([curPage]);
+        for (const a of pagerCells[0].querySelectorAll("a.page_normal")) {
+            const n = Number(a.textContent?.trim());
+            if (Number.isInteger(n) && n >= 1) pageNums.add(n);
+        }
+        const sortedAllPages = Array.from(pageNums).sort((a, b) => a - b);
+        const totalPages = sortedAllPages[sortedAllPages.length - 1] || 1;
+        if (totalPages <= 1) return { mergedPages: 1, totalPages: 1 };
+
+        // 限制最大并发拉取页数，避免千层超长贴卡顿或触发限流
+        const targetPages = sortedAllPages.slice(0, MAX_MERGE_PAGES);
+        const pagesToFetch = targetPages.filter(p => p !== curPage);
+        if (!pagesToFetch.length) return { mergedPages: 1, totalPages };
+
+        const results = await Promise.allSettled(
+            pagesToFetch.map(async (pageNo) => {
+                const res = await fetch(`/t/${topicId}?p=${pageNo}`, { credentials: "same-origin" });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const doc = parseHtml(await res.text());
+                const fetchedCells = Array.from(doc.querySelectorAll('#Main .box .cell[id^="r_"]'));
+                return { pageNo, cells: fetchedCells };
+            })
+        );
+
+        const pageMap = new Map();
+        pageMap.set(curPage, Array.from(replyBox.querySelectorAll(':scope > .cell[id^="r_"]')));
+        for (const item of results) {
+            if (item.status === "fulfilled" && item.value.cells.length) {
+                pageMap.set(item.value.pageNo, item.value.cells);
+            }
+        }
+        if (pageMap.size <= 1) return { mergedPages: 1, totalPages };
+
+        // 按页序去重：保留当前页已有 DOM 节点不动，仅将前序页插入其前、后续页追加其后
+        const curCells = pageMap.get(curPage) || [];
+        const seenIds = new Set(curCells.map(c => c.id).filter(Boolean));
+        const beforeFrag = document.createDocumentFragment();
+        const afterFrag = document.createDocumentFragment();
+        let addedCount = 0;
+
+        for (const p of Array.from(pageMap.keys()).sort((a, b) => a - b)) {
+            if (p === curPage) continue;
+            const targetFrag = p < curPage ? beforeFrag : afterFrag;
+            for (const rawCell of pageMap.get(p)) {
+                const id = rawCell.id;
+                if (!id || seenIds.has(id)) continue;
+                seenIds.add(id);
+                const cell = document.importNode(rawCell, true);
+                enhanceReplyCell(cell, opName);
+                targetFrag.appendChild(cell);
+                addedCount += 1;
+            }
+        }
+        if (!addedCount) return { mergedPages: 1, totalPages };
+
+        const firstCurCell = curCells[0] || null;
+        if (beforeFrag.childNodes.length && firstCurCell && firstCurCell.parentElement === replyBox) {
+            replyBox.insertBefore(beforeFrag, firstCurCell);
+        }
+
+        const bottomPager = pagerCells.length > 1 ? pagerCells[pagerCells.length - 1] : null;
+        const anchor = bottomPager && bottomPager.parentElement === replyBox ? bottomPager : null;
+        if (afterFrag.childNodes.length) {
+            if (anchor) replyBox.insertBefore(afterFrag, anchor);
+            else replyBox.appendChild(afterFrag);
+        }
+
+        // 全部页已合并时移除原分页条（同时避免 AutoPager 误触发二次翻页）
+        const totalReplyCount = seenIds.size;
+        const allMerged = pageMap.size >= totalPages;
+        if (allMerged) {
+            for (const pc of pagerCells) pc.remove();
+            const note = document.createElement("div");
+            note.className = "xc-v2-merge-note";
+            note.textContent = `已自动合并全部 ${totalPages} 页（共 ${totalReplyCount} 条回复）`;
+            replyBox.appendChild(note);
+        } else {
+            const note = document.createElement("div");
+            note.className = "xc-v2-merge-note";
+            note.textContent = `已自动合并前 ${pageMap.size} 页（共 ${totalPages} 页，更多回复请点击下方分页）`;
+            if (anchor) replyBox.insertBefore(note, anchor);
+            else replyBox.appendChild(note);
+        }
+
+        return { mergedPages: pageMap.size, totalPages };
+    }
+
+    async function enhanceTopicPage() {
         if (!location.pathname.startsWith("/t/")) return;
 
         const opLink = document.querySelector(".header small.gray a[href^='/member/']");
         const opName = opLink?.textContent?.trim() || "";
-        if (opLink && opName) renderUserTag(opLink, opName);
-
-        const replies = Array.from(document.querySelectorAll('#Main .box .cell[id^="r_"]'));
-
-        for (const cell of replies) {
-            const authorLink = cell.querySelector("strong a.dark");
-            const author = authorLink?.textContent?.trim() || "";
-            if (authorLink && author) {
-                renderUserTag(authorLink, author);
-
-                const rightControls = cell.querySelector(".fr") || cell.querySelector("span.no")?.parentElement;
-                if (rightControls && !rightControls.querySelector(".xc-v2-tag-action")) {
-                    const action = document.createElement("button");
-                    action.type = "button";
-                    action.className = "xc-v2-tag-action";
-                    action.textContent = "标签";
-                    action.title = `为 @${author} 设置标签（也可 Alt+点击用户名）`;
-                    action.addEventListener("click", (e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        promptEditUserTag(author);
-                    });
-                    rightControls.prepend(action);
-                }
+        if (opLink && opName) {
+            renderUserTag(opLink, opName);
+            if (!opLink.parentElement?.querySelector(".xc-v2-tag-action")) {
+                opLink.after(createTagIconButton(opName));
             }
+        }
 
-            // V2EX 官方已自带 .badge.op 时不重复插入 OP 徽章
-            if (opName && author === opName && !cell.querySelector(".badge.op, .xc-v2-op-badge")) {
-                const badge = document.createElement("span");
-                badge.className = "xc-v2-op-badge";
-                badge.textContent = "OP";
-                cell.querySelector("strong")?.after(badge);
-            }
-
-            const replyEl = cell.querySelector(".reply_content");
-            if (replyEl) attachBase64Decoder(replyEl);
+        const replyBox = findReplyBox();
+        const initialReplies = Array.from(document.querySelectorAll('#Main .box .cell[id^="r_"]'));
+        for (const cell of initialReplies) {
+            enhanceReplyCell(cell, opName);
         }
 
         const topicBody = document.querySelector(".topic_content");
         if (topicBody) attachBase64Decoder(topicBody);
 
+        await mergeOtherTopicPages(replyBox, opName);
+
+        const allReplies = replyBox
+            ? Array.from(replyBox.querySelectorAll(':scope > .cell[id^="r_"]'))
+            : Array.from(document.querySelectorAll('#Main .box .cell[id^="r_"]'));
         const officialDetected = hasOfficialThreadedReplies();
         // 只要检测到官方楼中楼就绝不二次包裹，避免破坏官方 .reply-threads-d > .cell 的定位上下文与树状连线
         if (!officialDetected && config.threadMode !== "flat") {
-            buildNestedReplies(replies);
+            buildNestedReplies(allReplies);
         }
     }
 
@@ -715,12 +906,11 @@
         );
 
         GM_registerMenuCommand(
-            `头像尺寸优化：${config.comfortableAvatars ? "已开启" : "已关闭"}`,
+            `跨页合并楼中楼：${config.mergePages ? "已开启" : "已关闭"}`,
             () => {
-                config.comfortableAvatars = !config.comfortableAvatars;
+                config.mergePages = !config.mergePages;
                 saveJson(CFG_KEY, config);
-                document.documentElement.classList.toggle("xc-v2-avatars", config.comfortableAvatars);
-                showToast(`头像尺寸优化已${config.comfortableAvatars ? "开启" : "关闭"}`);
+                location.reload();
             }
         );
 
