@@ -168,6 +168,10 @@ menupopup menuseparator::before {
   display: none !important;
 }
 
+menupopup menuseparator[data-uc-sep-hidden="true"] {
+  display: none !important;
+}
+
 /* Crisp rounded menu rows */
 menupopup menuitem,
 menupopup menu,

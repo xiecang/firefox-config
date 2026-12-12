@@ -65,6 +65,7 @@
             this.middleClickNewTabButtonOpenLastCloseTab();
             this.rightClickReloadButtonSkipCache();
             this.contextMenuEnhancements();
+            this.dedupeContextMenuSeparators();
             this.syncTabDataUrl();
 
             const onUnload = () => this.destroy();
@@ -377,6 +378,66 @@
                     item.remove?.();
                 }
             });
+        }
+
+        // 自动隐藏右键菜单首尾及连续重复的分隔线（兼容 CSS display:none 隐藏项与 flex order 重排）
+        dedupeContextMenuSeparators() {
+            const popupIds = ["contentAreaContextMenu", "tabContextMenu", "placesContext"];
+            const isSeparator = (el) => (el?.localName || el?.tagName || "").toLowerCase() === "menuseparator";
+
+            const dedupePopup = (popup) => {
+                const children = Array.from(popup?.children || []);
+                if (!children.length) return;
+
+                for (const el of children) {
+                    if (isSeparator(el)) el.removeAttribute?.("data-uc-sep-hidden");
+                }
+
+                const visible = [];
+                for (let idx = 0; idx < children.length; idx++) {
+                    const el = children[idx];
+                    if (el.hidden || el.getAttribute?.("hidden") === "true") continue;
+                    const cs = typeof window.getComputedStyle === "function" ? window.getComputedStyle(el) : null;
+                    if (cs && cs.display === "none") continue;
+                    const order = cs ? (Number.parseInt(cs.order, 10) || 0) : 0;
+                    visible.push({ el, order, idx, sep: isSeparator(el) });
+                }
+
+                // Stable sort by CSS flex order to match actual rendered visual sequence
+                visible.sort((a, b) => (a.order - b.order) || (a.idx - b.idx));
+
+                let seenItem = false;
+                let lastVisibleSep = null;
+                for (const entry of visible) {
+                    if (entry.sep) {
+                        if (!seenItem || lastVisibleSep) {
+                            entry.el.setAttribute?.("data-uc-sep-hidden", "true");
+                        } else {
+                            lastVisibleSep = entry.el;
+                        }
+                    } else {
+                        seenItem = true;
+                        lastVisibleSep = null;
+                    }
+                }
+                if (lastVisibleSep) {
+                    lastVisibleSep.setAttribute?.("data-uc-sep-hidden", "true");
+                }
+            };
+
+            for (const id of popupIds) {
+                const popup = document.getElementById(id);
+                if (!popup) continue;
+                this._listen(popup, "popupshowing", (e) => {
+                    if (e.target !== popup) return;
+                    dedupePopup(popup);
+                    if (typeof queueMicrotask === "function") {
+                        queueMicrotask(() => {
+                            if (popup.state !== "closed") dedupePopup(popup);
+                        });
+                    }
+                }, false);
+            }
         }
 
         // 实时同步标签页 data-url 与确定性站点色槽 data-accent (0-11)，供 tabbar.css 彩虹胶囊配色使用

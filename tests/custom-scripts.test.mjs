@@ -329,6 +329,28 @@ test("buttonEvents.uc.js handles context menu enhancements, syncs tab data-url, 
   copyLinkTextItem.dispatch("command");
   assert.equal(h.copied.at(-1), "Firefox Config");
 
+  // Duplicate, leading, and trailing separators (including across CSS-hidden items) are collapsed cleanly
+  const cssHidden = new FakeNode("h1", "menuitem");
+  const h2 = createWindowHarness({
+    getComputedStyle: el => ({ display: el === cssHidden ? "none" : "flex", order: "0" })
+  });
+  const tabMenu = h2.makeNode("tabContextMenu", "menupopup");
+  const sepLead = new FakeNode("s0", "menuseparator");
+  const itemA = new FakeNode("a", "menuitem");
+  const sep1 = new FakeNode("s1", "menuseparator");
+  const sep2 = new FakeNode("s2", "menuseparator");
+  const itemB = new FakeNode("b", "menuitem");
+  const sepTrail = new FakeNode("s3", "menuseparator");
+  for (const n of [sepLead, itemA, sep1, cssHidden, sep2, itemB, sepTrail]) tabMenu.appendChild(n);
+
+  vm.runInNewContext(src, h2.ctx, { filename: "buttonEvents.uc.js" });
+  tabMenu.dispatch("popupshowing");
+  assert.equal(sepLead.getAttribute("data-uc-sep-hidden"), "true");
+  assert.equal(sep1.getAttribute("data-uc-sep-hidden"), null);
+  assert.equal(sep2.getAttribute("data-uc-sep-hidden"), "true");
+  assert.equal(sepTrail.getAttribute("data-uc-sep-hidden"), "true");
+  h2.winNode.dispatch("unload");
+
   h.winNode.dispatch("unload");
   assert.equal(progressListeners.size, 0);
   assert.equal(ctxMenu.children.find(c => c.id === "uc-context-view-image-info"), undefined);
