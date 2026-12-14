@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name           Private Tabs
-// @version        1.5.3
+// @version        1.5.4
 // @author         aminomancer
 // @homepage       https://github.com/aminomancer
 // @description    An fx-autoconfig port of [Private Tab](https://github.com/xiaoxiaoflood/firefox-scripts/blob/master/chrome/privateTab.uc.js) by xiaoxiaoflood. Adds buttons and menu items allowing you to open a "private tab" in nearly any circumstance in which you'd be able to open a normal tab. Instead of opening a link in a private window, you can open it in a private tab instead. This will use a special container and prevent history storage, depending on user configuration. You can also toggle tabs back and forth between private and normal mode. This script adds two hotkeys: Ctrl+Alt+P to open a new private tab, and Ctrl+Alt+T to toggle private mode for the active tab. These hotkeys can be configured along with several other options at the top of the script file.
@@ -12,6 +12,7 @@
 // @include        chrome://browser/content/places/historySidebar.xhtml
 // @include        chrome://browser/content/places/places.xhtml
 // @compatibility  Firefox 161
+// @note           2026-12-14 1.5.4 Use public ContextualIdentityService.getPublicIdentities() and create() return value for Firefox 161 Rust ContainersStore
 // @note           2026-12-12 1.5.3 Prevent multi-window MozTab.prototype.getAttribute patch stacking, add DOM null guards and unload observer cleanup for Firefox 161
 // @note           2026-07-31 1.4.2 Use the public SessionStore.sys.mjs API for Firefox 153 and Firefox 152+ window-global fallbacks
 // @note           2026-07-31 1.4.3 Replace the CSP-blocked PlacesUIUtils eval patch with a scoped loadTabs wrapper
@@ -424,17 +425,18 @@ class PrivateTabManager {
 
   init() {
     this.ContextualIdentityService.ensureDataReady();
-    this.container = this.ContextualIdentityService._identities.find(
+    const identities =
+      typeof this.ContextualIdentityService.getPublicIdentities === "function"
+        ? this.ContextualIdentityService.getPublicIdentities()
+        : this.ContextualIdentityService._identities || [];
+    this.container = identities.find(
       container => container.name == this.l10n.containerName
     );
     if (!this.container) {
-      this.ContextualIdentityService.create(
+      this.container = this.ContextualIdentityService.create(
         this.l10n.containerName,
         "fingerprint",
         "purple"
-      );
-      this.container = this.ContextualIdentityService._identities.find(
-        container => container.name == this.l10n.containerName
       );
     } else if (!this.config.neverClearData) {
       this.clearData();
