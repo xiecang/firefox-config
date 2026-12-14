@@ -23,7 +23,61 @@
       transition: background-color 350ms cubic-bezier(0, 0, 0, 1) !important;
     }
 
-    & .Tab {
+    /* Fallback container color tokens (user origin without !important yields to Sidebery's
+       runtime adoptedStyleSheets while guaranteeing --color for Firefox 153-162+ canonical
+       names and legacy aliases like turquoise / toolbar / grey) */
+    & [data-container-color="blue"] {
+      --color: #37adff;
+    }
+
+    & [data-container-color="cyan"],
+    & [data-container-color="turquoise"] {
+      --color: #00c79a;
+    }
+
+    & [data-container-color="green"] {
+      --color: #51cd00;
+    }
+
+    & [data-container-color="yellow"] {
+      --color: #ffcb00;
+    }
+
+    &[data-frame-color-scheme="light"] [data-container-color="yellow"] {
+      --color: #e5a900;
+    }
+
+    & [data-container-color="orange"] {
+      --color: #ff9f00;
+    }
+
+    & [data-container-color="red"] {
+      --color: #ff613d;
+    }
+
+    & [data-container-color="pink"] {
+      --color: #ff4bda;
+    }
+
+    & [data-container-color="purple"] {
+      --color: #af51f5;
+    }
+
+    &[data-frame-color-scheme="dark"] [data-container-color="purple"] {
+      --color: #c071fc;
+    }
+
+    & [data-container-color="violet"] {
+      --color: #764edd;
+    }
+
+    & [data-container-color="gray"],
+    & [data-container-color="grey"],
+    & [data-container-color="toolbar"] {
+      --color: var(--frame-fg, #8f8f9d);
+    }
+
+    & .Tab[data-pin="false"] {
       width: auto !important;
       height: auto !important;
       min-height: 0 !important;
@@ -33,33 +87,130 @@
       transition: padding-left 160ms ease !important;
     }
 
+    & .Tab[data-pin="true"] {
+      width: var(--tabs-pinned-width, 30px) !important;
+      height: var(--tabs-pinned-height, 30px) !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      border-radius: var(--tabs-border-radius) !important;
+    }
+
     & .Tab .body {
       min-height: var(--tabs-min-height, var(--tabs-height)) !important;
       border-radius: var(--tabs-border-radius) !important;
     }
 
     /* Pull child tabs visually closer to their parent (Gestalt proximity) */
-    & .Tab[data-parent="true"][data-folded="false"] {
+    & .Tab[data-pin="false"][data-parent="true"][data-folded="false"] {
       padding-bottom: 1px !important;
     }
 
-    & .Tab[data-lvl]:not([data-lvl="0"]) {
+    & .Tab[data-pin="false"][data-lvl]:not([data-lvl="0"]) {
       --tabs-title-padding-top: 1.5px !important;
       --tabs-title-padding-bottom: 1.5px !important;
       padding-bottom: 1px !important;
     }
 
     /* Restore breathing room between a child tree and the next top-level tab */
-    & .Tab[data-lvl]:not([data-lvl="0"]) + .Tab[data-lvl="0"] {
+    & .Tab[data-pin="false"][data-lvl]:not([data-lvl="0"]) + .Tab[data-pin="false"][data-lvl="0"] {
       margin-top: 4px !important;
     }
 
-    /* Crisp container indicator pill on the leading edge */
-    & .Tab .ctx {
-      top: 7px !important;
-      bottom: 7px !important;
+    /* Firefox Multi-Account Containers: leading 3px indicator pill + subtle directional wash */
+    & .Tab[data-pin="false"][data-container-color] .body {
+      padding-left: calc(var(--tabs-padding, 2px) + 6px) !important;
+      background-image: linear-gradient(
+        90deg,
+        color-mix(in srgb, var(--color) 16%, transparent) 0%,
+        color-mix(in srgb, var(--color) 5%, transparent) 38%,
+        transparent 74%
+      ) !important;
+    }
+
+    & .Tab[data-pin="false"][data-container-color][data-active="true"] .body {
+      background-image: linear-gradient(
+        90deg,
+        color-mix(in srgb, var(--color) 22%, transparent) 0%,
+        color-mix(in srgb, var(--color) 8%, transparent) 44%,
+        transparent 80%
+      ) !important;
+      box-shadow:
+        inset 0 0 0 1px color-mix(in srgb, var(--color) 42%, transparent),
+        var(--tabs-activated-shadow, none) !important;
+    }
+
+    & .Tab[data-pin="false"][data-container-color] .ctx {
+      left: 3px !important;
+      right: auto !important;
+      top: 6px !important;
+      bottom: 6px !important;
       width: 3px !important;
+      height: auto !important;
       border-radius: 999px !important;
+      background-color: var(--color) !important;
+      z-index: 3 !important;
+      box-shadow: none !important;
+    }
+
+    & .Tab[data-pin="false"][data-container-color][data-lvl]:not([data-lvl="0"]) .ctx {
+      top: 5px !important;
+      bottom: 5px !important;
+    }
+
+    & .Tab[data-discarded="true"][data-container-color] > .body .ctx {
+      opacity: 0.72 !important;
+    }
+
+    /* Pinned container tabs: centered bottom pill + soft upward tint */
+    & .Tab[data-pin="true"][data-container-color] .body {
+      background-image: linear-gradient(
+        0deg,
+        color-mix(in srgb, var(--color) 20%, transparent) 0%,
+        color-mix(in srgb, var(--color) 6%, transparent) 64%,
+        transparent 100%
+      ) !important;
+      box-shadow:
+        inset 0 0 0 1px color-mix(in srgb, var(--color) 24%, transparent),
+        var(--frame-el-shadow, none) !important;
+    }
+
+    & .Tab[data-pin="true"][data-container-color][data-active="true"] .body {
+      box-shadow:
+        inset 0 0 0 1px color-mix(in srgb, var(--color) 52%, transparent),
+        var(--tabs-activated-shadow, none) !important;
+    }
+
+    & .Tab[data-pin="true"][data-container-color] .ctx {
+      top: auto !important;
+      bottom: 2px !important;
+      left: 50% !important;
+      right: auto !important;
+      transform: translateX(-50%) !important;
+      width: 14px !important;
+      height: 2.5px !important;
+      border-radius: 999px !important;
+      background-color: var(--color) !important;
+      z-index: 12 !important;
+      box-shadow: none !important;
+    }
+
+    & .Tab[data-pin="true"][data-container-color][data-loading="true"] .ctx {
+      width: 8px !important;
+    }
+
+    /* Keep compact row-mode sticky tabs aligned cleanly on the bottom edge */
+    &[data-sticky-tabs-layout="row"] .StickyTabs .Tab:not(:last-of-type)[data-container-color] .body {
+      padding-left: var(--tabs-padding, 2px) !important;
+    }
+
+    &[data-sticky-tabs-layout="row"] .StickyTabs .Tab:not(:last-of-type)[data-container-color] .ctx {
+      top: auto !important;
+      bottom: 2px !important;
+      left: 50% !important;
+      right: auto !important;
+      transform: translateX(-50%) !important;
+      width: 14px !important;
+      height: 2.5px !important;
     }
 
     & .NavigationBar {
@@ -87,7 +238,11 @@
         padding-top: 4px !important;
       }
 
-      & .Tab {
+      & .PinnedTabsBar {
+        justify-content: center !important;
+      }
+
+      & .Tab[data-pin="false"] {
         width: auto !important;
         height: auto !important;
         min-height: 0 !important;
@@ -96,20 +251,20 @@
       }
 
       /* Snug parent-child grouping in icon-only mode while separating sibling trees */
-      & .Tab[data-parent="true"][data-folded="false"] {
+      & .Tab[data-pin="false"][data-parent="true"][data-folded="false"] {
         padding-bottom: 1px !important;
       }
 
-      & .Tab[data-lvl]:not([data-lvl="0"]) {
+      & .Tab[data-pin="false"][data-lvl]:not([data-lvl="0"]) {
         padding-bottom: 1px !important;
       }
 
-      & .Tab[data-lvl]:not([data-lvl="0"]) + .Tab[data-lvl="0"] {
+      & .Tab[data-pin="false"][data-lvl]:not([data-lvl="0"]) + .Tab[data-pin="false"][data-lvl="0"] {
         margin-top: 4px !important;
       }
 
       /* Cap deep nested children (lvl >= 2) at 8px so 16px favicons stay 100% unclipped inside 44px */
-      & .Tab[data-lvl]:not([data-lvl="0"]):not([data-lvl="1"]) {
+      & .Tab[data-pin="false"][data-lvl]:not([data-lvl="0"]):not([data-lvl="1"]) {
         padding-left: 8px !important;
       }
 
@@ -123,8 +278,49 @@
         justify-content: center !important;
       }
 
+      /* Keep collapsed container cards unmistakably identifiable at 44px width */
+      & .Tab[data-pin="false"][data-container-color] .body {
+        padding: 0 !important;
+        background-image: linear-gradient(
+          135deg,
+          color-mix(in srgb, var(--color) 20%, transparent) 0%,
+          color-mix(in srgb, var(--color) 8%, transparent) 100%
+        ) !important;
+        box-shadow:
+          inset 0 0 0 1px color-mix(in srgb, var(--color) 36%, transparent),
+          var(--frame-el-shadow, none) !important;
+      }
+
+      & .Tab[data-pin="false"][data-container-color][data-active="true"] .body {
+        background-image: linear-gradient(
+          135deg,
+          color-mix(in srgb, var(--color) 28%, transparent) 0%,
+          color-mix(in srgb, var(--color) 12%, transparent) 100%
+        ) !important;
+        box-shadow:
+          inset 0 0 0 1.5px color-mix(in srgb, var(--color) 65%, transparent),
+          var(--tabs-activated-shadow, none) !important;
+      }
+
+      & .Tab[data-pin="false"][data-container-color] .ctx {
+        left: 1.5px !important;
+        right: auto !important;
+        top: 6px !important;
+        bottom: 6px !important;
+        width: 2.5px !important;
+        height: auto !important;
+        border-radius: 999px !important;
+        z-index: 3 !important;
+      }
+
+      & .Tab[data-pin="false"][data-container-color][data-lvl]:not([data-lvl="0"]) .ctx {
+        top: 5px !important;
+        bottom: 5px !important;
+        width: 2px !important;
+      }
+
       /* Slightly tighter child card height so child icons hug right beneath their parent */
-      & .Tab[data-lvl]:not([data-lvl="0"]) .body {
+      & .Tab[data-pin="false"][data-lvl]:not([data-lvl="0"]) .body {
         height: 25px !important;
         min-height: 25px !important;
         border-radius: 7px !important;
@@ -152,7 +348,7 @@
         box-shadow: none !important;
       }
 
-      & .Tab[data-lvl]:not([data-lvl="0"]) .body::after {
+      & .Tab[data-pin="false"][data-lvl]:not([data-lvl="0"]) .body::after {
         content: "" !important;
         display: block !important;
         position: absolute !important;

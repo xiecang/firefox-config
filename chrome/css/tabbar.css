@@ -351,8 +351,9 @@
     margin: auto 0 !important;
     width: 3px !important;
     height: 11px !important;
+    border: 0 !important;
     border-radius: 999px !important;
-    background-color: var(--identity-tab-color, var(--identity-icon-color)) !important;
+    background: var(--identity-color, var(--identity-tab-color, var(--identity-icon-color))) !important;
     pointer-events: none !important;
   }
 

@@ -189,12 +189,12 @@
   height: 22px !important;
   margin-inline: 2px 4px !important;
   border-radius: 999px !important;
-  background-color: color-mix(in srgb, var(--identity-tab-color, var(--identity-icon-color)) 13%, transparent) !important;
-  border: 1px solid color-mix(in srgb, var(--identity-tab-color, var(--identity-icon-color)) 28%, transparent) !important;
+  background-color: color-mix(in srgb, var(--identity-color, var(--identity-tab-color, var(--identity-icon-color))) 13%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--identity-color, var(--identity-tab-color, var(--identity-icon-color))) 28%, transparent) !important;
   transition: background-color 140ms ease !important;
 
   &:hover {
-    background-color: color-mix(in srgb, var(--identity-tab-color, var(--identity-icon-color)) 20%, transparent) !important;
+    background-color: color-mix(in srgb, var(--identity-color, var(--identity-tab-color, var(--identity-icon-color))) 20%, transparent) !important;
   }
 }
 
@@ -202,12 +202,13 @@
   width: 13px !important;
   height: 13px !important;
   margin-inline-start: 0 !important;
+  fill: var(--identity-color, var(--identity-icon-color, var(--identity-tab-color))) !important;
 }
 
 #userContext-label {
   font-size: 11.5px !important;
   font-weight: 500 !important;
-  color: color-mix(in srgb, var(--identity-tab-color, var(--identity-icon-color)) 82%, var(--toolbar-field-text-color)) !important;
+  color: color-mix(in srgb, var(--identity-color, var(--identity-tab-color, var(--identity-icon-color))) 82%, var(--toolbar-field-text-color)) !important;
 }
 
 /* Modern result rows inside open URL bar dropdown */

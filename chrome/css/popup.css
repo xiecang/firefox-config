@@ -225,8 +225,8 @@ scrollbox[orient="vertical"] {
   -moz-context-properties: fill, fill-opacity, stroke, stroke-opacity !important;
 }
 
-.menuitem-iconic[class*="identity-color"] .menu-icon {
-  fill: var(--identity-icon-color) !important;
+.menuitem-iconic:is([class*="identity-color"], [data-usercontextid]) .menu-icon {
+  fill: var(--identity-color, var(--identity-icon-color)) !important;
 }
 
 .menu-text {
