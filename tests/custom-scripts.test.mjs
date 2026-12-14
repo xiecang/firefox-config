@@ -540,3 +540,185 @@ test("textLink.uc.js extracts plain-text URLs safely, opens background/foregroun
   h.winNode.dispatch("unload");
   assert.equal(listeners.size, 0);
 });
+
+test("v2ex-lite.user.js decodes padded, unpadded, CJK-punctuated, and subtle Base64 without false positives", () => {
+  const USERSCRIPTS_DIR = path.resolve(__dirname, "..", "userscripts");
+  const src = fs.readFileSync(path.join(USERSCRIPTS_DIR, "v2ex-lite.user.js"), "utf8");
+  assert.match(src, /\/\/ @name\s+V2EX Lite\b/);
+
+  class MiniEl {
+    constructor(tag, { id = "", className = "", text = "", attrs = {} } = {}) {
+      this.tagName = tag.toUpperCase();
+      this.id = id;
+      this.className = className;
+      this.dataset = {};
+      this.style = {};
+      this.attrs = new Map(Object.entries(attrs));
+      this.children = [];
+      this.textNodes = [];
+      this.parentElement = null;
+      this.classList = {
+        add: (...cls) => {
+          const cur = new Set(this.className.split(/\s+/).filter(Boolean));
+          for (const c of cls) cur.add(c);
+          this.className = Array.from(cur).join(" ");
+        },
+        contains: (c) => this.className.split(/\s+/).includes(c)
+      };
+      if (text) this.addText(text);
+    }
+    addText(val) {
+      const tn = { nodeType: 3, nodeValue: val, parentElement: this };
+      this.textNodes.push(tn);
+      return tn;
+    }
+    appendChild(child) {
+      child.parentElement = this;
+      this.children.push(child);
+      return child;
+    }
+    after() {}
+    remove() {}
+    setAttribute(k, v) { this.attrs.set(k, String(v)); }
+    getAttribute(k) { return this.attrs.get(k) ?? null; }
+    addEventListener() {}
+    get textContent() {
+      const own = this.textNodes.map(n => n.nodeValue).join("");
+      const sub = this.children.map(c => c.textContent).join("");
+      return own + sub;
+    }
+    set textContent(v) {
+      this.children = [];
+      this.textNodes = v ? [{ nodeType: 3, nodeValue: String(v), parentElement: this }] : [];
+    }
+    matches(sel) {
+      return sel.split(",").some(part => {
+        const s = part.trim();
+        if (s === "a") return this.tagName === "A";
+        if (s.startsWith(".")) return this.classList.contains(s.slice(1));
+        return false;
+      });
+    }
+    closest(sel) {
+      let cur = this;
+      while (cur) {
+        if (cur.matches(sel)) return cur;
+        cur = cur.parentElement;
+      }
+      return null;
+    }
+    querySelectorAll(sel) {
+      const out = [];
+      const walk = (el) => {
+        for (const c of el.children) {
+          if (sel === ".xc-v2-decode" && c.classList.contains("xc-v2-decode")) out.push(c);
+          else if (sel === ".xc-v2-decode-line" && c.classList.contains("xc-v2-decode-line")) out.push(c);
+          else if (sel === ".reply_content" && c.classList.contains("reply_content")) out.push(c);
+          else if (sel === ".topic_content" && c.classList.contains("topic_content")) out.push(c);
+          else if (sel === "img" && c.tagName === "IMG") out.push(c);
+          walk(c);
+        }
+      };
+      walk(this);
+      return out;
+    }
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  }
+
+  const head = new MiniEl("head");
+  const body = new MiniEl("body");
+
+  const makeTopic = (text) => {
+    const el = new MiniEl("div", { className: "topic_content", text });
+    body.appendChild(el);
+    return el;
+  };
+  const makeReply = (id, setup) => {
+    const cell = new MiniEl("div", { id, className: "cell" });
+    const content = new MiniEl("div", { className: "reply_content" });
+    setup(content);
+    cell.appendChild(content);
+    body.appendChild(cell);
+    return content;
+  };
+
+  const mainTopic = makeTopic("PokoShot 兑换码 POKO-58ZD-WHQD-8PKF-1G72 https://pokoshot.app/");
+  const subtleTopic = makeTopic("附言：5b6u5L+h77yaYWJjMTIz");
+
+  const r1 = makeReply("r_1", c => c.addText("MzM0NjM1MTkyM0BxcS5jb20= 求个码"));
+  const r2 = makeReply("r_2", c => c.addText("am9rZXJfcnVubmVyQHFxLmNvbQ== 求个码"));
+  const r3 = makeReply("r_3", c => c.addText("bGl0dXJpYnlAb3V0bG9vay5jb20=，求个码"));
+  const r4 = makeReply("r_4", c => c.addText("邮箱:aUBhb2l6ei5jb20= 和 base64=bWt3YXlAZHVjay5jb20="));
+  const r5 = makeReply("r_5", c => c.addText("短码 YUBxcS5jb20= 与 MTIzNDU="));
+  const r6 = makeReply("r_6", c => c.addText("无填充 MzM0NjM1MTkyM0BxcS5jb20 与换行 bGJienlmMDIyNkBnbWFpbC5jb20K"));
+  const r7 = makeReply("r_7", c => {
+    c.addText("@");
+    c.appendChild(new MiniEl("a", { text: "MzM2ODkx", attrs: { href: "/member/MzM2ODkx" } }));
+    c.addText(" 已发邮箱，ScreenStudio 很棒 ");
+    c.appendChild(new MiniEl("a", { text: "https://shizo.app/p/sz-mplzslq", attrs: { href: "https://shizo.app/p/sz-mplzslq" } }));
+  });
+
+  const allTopicBodies = [mainTopic, subtleTopic];
+  const allReplyCells = body.children.filter(c => c.id.startsWith("r_"));
+
+  const doc = {
+    head,
+    body,
+    getElementById: () => null,
+    createElement: (tag) => new MiniEl(tag),
+    addEventListener: () => {},
+    querySelector: (sel) => {
+      if (sel === ".topic_content") return allTopicBodies[0];
+      return null;
+    },
+    querySelectorAll: (sel) => {
+      if (sel === ".topic_content") return allTopicBodies;
+      if (sel === '#Main .box .cell[id^="r_"]') return allReplyCells;
+      return [];
+    },
+    createTreeWalker: (root) => {
+      const list = [];
+      const collect = (el) => {
+        for (const tn of el.textNodes) list.push(tn);
+        for (const c of el.children) collect(c);
+      };
+      collect(root);
+      let idx = 0;
+      return { nextNode: () => list[idx++] || null };
+    }
+  };
+
+  const storage = new Map();
+  const ctx = vm.createContext({
+    document: doc,
+    window: {},
+    location: { pathname: "/t/1264572", reload: () => {} },
+    localStorage: {
+      getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+      setItem: (k, v) => storage.set(k, String(v))
+    },
+    NodeFilter: { SHOW_TEXT: 4 },
+    atob,
+    TextDecoder,
+    Uint8Array,
+    CSS: { escape: (s) => s },
+    console,
+    setTimeout,
+    fetch: async () => ({ ok: false, text: async () => "" })
+  });
+
+  vm.runInNewContext(src, ctx, { filename: "v2ex-lite.user.js" });
+
+  const decodedOf = (el) =>
+    el.querySelectorAll(".xc-v2-decode-line").map(line => line.textContent.replace(/^Base64 解码：/, ""));
+
+  assert.deepEqual(decodedOf(mainTopic), []);
+  assert.deepEqual(decodedOf(subtleTopic), ["微信：abc123"]);
+  assert.deepEqual(decodedOf(r1), ["3346351923@qq.com"]);
+  assert.deepEqual(decodedOf(r2), ["joker_runner@qq.com"]);
+  assert.deepEqual(decodedOf(r3), ["lituriby@outlook.com"]);
+  assert.deepEqual(decodedOf(r4), ["i@aoizz.com", "mkway@duck.com"]);
+  assert.deepEqual(decodedOf(r5), ["a@qq.com", "12345"]);
+  assert.deepEqual(decodedOf(r6), ["3346351923@qq.com", "lbbzyf0226@gmail.com"]);
+  assert.deepEqual(decodedOf(r7), []);
+});

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         V2EX Lite
 // @namespace    https://github.com/xiecang/firefox-config
-// @version      1.4.3
+// @version      1.4.4
 // @description  安静克制的零依赖 V2EX 增强：V2Next 同款统一头像尺寸、每日自动签到、OP 徽章、V2EX 记事本云同步用户标签（兼容原 V2Next `--用户标签--` 存储格式）、Imgur 第三方反代、跨页合并与圆角树状楼中楼（与官方共存）、Base64 一键解码
 // @author       xiecang
 // @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij4gPGRlZnM+IDxsaW5lYXJHcmFkaWVudCBpZD0iYmciIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIj4gPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iI2ZmZmZmZiIvPiA8c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiNlYmVkZjAiLz4gPC9saW5lYXJHcmFkaWVudD4gPGxpbmVhckdyYWRpZW50IGlkPSJmZyIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiPiA8c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjMWQxZDFmIi8+IDxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzQ4NDg0YSIvPiA8L2xpbmVhckdyYWRpZW50PiA8L2RlZnM+IDxyZWN0IHg9IjIiIHk9IjIiIHdpZHRoPSI2MCIgaGVpZ2h0PSI2MCIgcng9IjE0IiBmaWxsPSJ1cmwoI2JnKSIvPiA8cmVjdCB4PSIyLjUiIHk9IjIuNSIgd2lkdGg9IjU5IiBoZWlnaHQ9IjU5IiByeD0iMTMuNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjY2ZkNGRjIi8+IDxwYXRoIGQ9Ik0xNi4yIDE2aDIxLjVjMS4xIDAgMi4xLjUgMi44IDEuM2wxMS4yIDEyLjZjMS4xIDEuMiAxLjEgMyAwIDQuMkw0MC41IDQ2LjdjLS43LjgtMS43IDEuMy0yLjggMS4zSDE2LjJjLTEgMC0xLjktLjgtMS45LTEuOVYzNmgyMC40bDMuOC00LTMuOC00SDE0LjNWMTcuOWMwLTEgLjktMS45IDEuOS0xLjl6IiBmaWxsPSJ1cmwoI2ZnKSIvPiA8L3N2Zz4=
@@ -644,26 +644,66 @@
         return nestedCount;
     }
 
-    function tryDecodeBase64(token) {
+    // `=`、`+`、`/` 属非单词字符，不能用 `\b` 界定边界；改用字符集前后断言
+    const BASE64_TOKEN_RE = /(?<![A-Za-z0-9+/_@-])[A-Za-z0-9+/]{6,}={0,2}(?![A-Za-z0-9+/=_-])/g;
+    const BASE64_DECODED_RE = /^[\x20-\x7e\r\n\t\u2000-\u206f\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]+$/;
+
+    function tryDecodeBase64(raw) {
+        if (!raw) return null;
+        const hasPadding = raw.includes("=");
+        if (raw.length < (hasPadding ? 8 : 12)) return null;
+
+        let token = raw;
+        const rem = token.length % 4;
+        if (rem === 1) return null;
+        if (rem > 0) {
+            if (hasPadding) return null;
+            token += "=".repeat(4 - rem);
+        }
+
+        if (!hasPadding && !/[+/]/.test(raw)) {
+            if (/^[a-z]+$/.test(raw) || /^[A-Z]+$/.test(raw) || /^\d+$/.test(raw)) return null;
+            if (/^[A-Z][a-z]+$/.test(raw) || /^[0-9a-f]+$/i.test(raw)) return null;
+        }
+
         try {
             const bytes = Uint8Array.from(atob(token), c => c.charCodeAt(0));
             const decoded = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-            if (/^[\x20-\x7e\u4e00-\u9fff\r\n\t]+$/.test(decoded) && decoded.trim().length >= 3) {
-                return decoded.trim();
+            const trimmed = decoded.trim();
+            if (trimmed.length >= 3 && BASE64_DECODED_RE.test(decoded)) {
+                return trimmed;
             }
         } catch {}
         return null;
     }
 
+    function collectPlainText(container) {
+        if (typeof document.createTreeWalker !== "function" || typeof NodeFilter === "undefined") {
+            return container.textContent || "";
+        }
+        const parts = [];
+        const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+        let node = walker.nextNode();
+        while (node) {
+            const parentEl = node.parentElement;
+            if (!parentEl?.closest?.("a, .xc-v2-decode")) {
+                parts.push(node.nodeValue || "");
+            }
+            node = walker.nextNode();
+        }
+        return parts.join(" ");
+    }
+
     function attachBase64Decoder(container) {
-        const text = container.textContent || "";
-        const matches = text.match(/\b[A-Za-z0-9+/]{12,}={0,2}\b/g);
+        if (!container || container.querySelector(".xc-v2-decode")) return;
+        const text = collectPlainText(container).replace(/https?:\/\/\S+/gi, " ");
+        const matches = text.match(BASE64_TOKEN_RE);
         if (!matches) return;
 
         const decodedItems = [];
         const seen = new Set();
         for (const raw of matches) {
-            if (seen.has(raw) || raw.length % 4 !== 0) continue;
+            if (seen.has(raw)) continue;
             seen.add(raw);
             const val = tryDecodeBase64(raw);
             if (val) decodedItems.push({ raw, val });
@@ -864,8 +904,9 @@
             enhanceReplyCell(cell, opName);
         }
 
-        const topicBody = document.querySelector(".topic_content");
-        if (topicBody) attachBase64Decoder(topicBody);
+        for (const topicBody of document.querySelectorAll(".topic_content")) {
+            attachBase64Decoder(topicBody);
+        }
 
         await mergeOtherTopicPages(replyBox, opName);
 
