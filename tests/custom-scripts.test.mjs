@@ -722,3 +722,152 @@ test("v2ex-lite.user.js decodes padded, unpadded, CJK-punctuated, and subtle Bas
   assert.deepEqual(decodedOf(r6), ["3346351923@qq.com", "lbbzyf0226@gmail.com"]);
   assert.deepEqual(decodedOf(r7), []);
 });
+
+test("ported UC scripts (SaveAsPNG, DragAndGo, UrlBarProgress) pass runtime helpers and lifecycle cleanup", () => {
+  // 1. SaveAsPNG filename sanitization (macOS + Windows)
+  {
+    const h = createWindowHarness();
+    const menu = h.makeNode("contentAreaContextMenu", "menupopup");
+    const anchor = h.makeNode("context-saveimage", "menuitem");
+    menu.appendChild(anchor);
+    h.ctx.gBrowserInit = { delayedStartupFinished: true };
+    h.ctx.Services.locale = { appLocaleAsBCP47: "zh-CN" };
+
+    const src = fs.readFileSync(path.join(JS_DIR, "SaveAsPNG.uc.js"), "utf8");
+    vm.runInNewContext(src, h.ctx, { filename: "SaveAsPNG.uc.js" });
+
+    const { sanitizeFilename } = h.ctx.window.__xcSaveAsPng;
+    assert.equal(sanitizeFilename("https://cdn.example.com/a/photo.webp?w=800#top"), "photo.png");
+    assert.equal(sanitizeFilename("https://example.com/bad:name*.avif"), "bad_name_.png");
+    assert.equal(sanitizeFilename("data:image/webp;base64,AAAA"), "image.png");
+    assert.ok(menu.children.some(c => c.id === "uc-context-saveimage-png"));
+
+    h.ctx.window.gContextMenu = { onImage: true };
+    menu.dispatch("popupshowing", { target: menu });
+    assert.equal(menu.children.find(c => c.id === "uc-context-saveimage-png").hidden, false);
+    h.ctx.window.gContextMenu = { onImage: false };
+    menu.dispatch("popupshowing", { target: menu });
+    assert.equal(menu.children.find(c => c.id === "uc-context-saveimage-png").hidden, true);
+
+    h.winNode.dispatch("unload");
+    assert.equal(menu.children.some(c => c.id === "uc-context-saveimage-png"), false);
+  }
+
+  // 2. DragAndGo frame-script registration, classification & cross-platform modifier matching
+  {
+    const h = createWindowHarness();
+    const listeners = new Map();
+    const loadedFrames = [];
+    h.ctx.gBrowserInit = { delayedStartupFinished: true };
+    h.ctx.Services.locale = { appLocaleAsBCP47: "zh-CN" };
+    h.ctx.window.gBrowser = h.ctx.gBrowser;
+    h.ctx.window.messageManager = {
+      addMessageListener: (name, fn) => listeners.set(name, fn),
+      removeMessageListener: (name) => listeners.delete(name),
+      loadFrameScript: (url) => loadedFrames.push(url)
+    };
+
+    const src = fs.readFileSync(path.join(JS_DIR, "DragAndGo.uc.js"), "utf8");
+    vm.runInNewContext(src, h.ctx, { filename: "DragAndGo.uc.js" });
+
+    assert.equal(loadedFrames.length, 1);
+    // Validate embedded frame script JS syntax directly so template-literal escaping mistakes fail fast
+    const decodedFrameScript = decodeURIComponent(loadedFrames[0].replace(/^data:application\/javascript;charset=utf-8,/, ""));
+    new vm.Script(decodedFrameScript, { filename: "DragAndGo-frame.js" });
+    assert.equal(listeners.size, 3);
+    const {
+      calcDirection,
+      matchRule,
+      getRules,
+      formatMarkdownLink,
+      describeInvalidState
+    } = h.ctx.window.__xcDragAndGo;
+    const rules = getRules(true);
+
+    // Pure vector direction: short threshold, generous 60deg cardinal cones, deliberate 30deg diagonal cones
+    assert.equal(calcDirection(8, 6).tooShort, true);
+    assert.equal(calcDirection(0, -40).dir, "U");
+    assert.equal(calcDirection(0, 40).dir, "D");
+    assert.equal(calcDirection(-40, 0).dir, "L");
+    assert.equal(calcDirection(40, 0).dir, "R");
+    // Slight diagonal drift (~20deg) stays cardinal so casual drags never misfire
+    assert.equal(calcDirection(60, 20).dir, "R");
+    assert.equal(calcDirection(-60, 20).dir, "L");
+    // Deliberate 45deg diagonals >= 36px resolve to diagonal + cardinal fallback
+    assert.deepEqual(
+      { dir: calcDirection(-40, 40).dir, cardinal: calcDirection(-40, 40).cardinal },
+      { dir: "DL", cardinal: "D" }
+    );
+    assert.equal(calcDirection(40, 40).dir, "DR");
+    assert.equal(calcDirection(40, -40).dir, "UR");
+    assert.equal(calcDirection(-40, -40).dir, "UL");
+
+    assert.equal(
+      formatMarkdownLink("DIFFERENT [Def] & Meaning\nExtra", "https://www.merriam-webster.com/dictionary/different"),
+      "[DIFFERENT \\[Def\\] & Meaning Extra](https://www.merriam-webster.com/dictionary/different)"
+    );
+    assert.equal(formatMarkdownLink("", "https://example.com"), "[https://example.com](https://example.com)");
+
+    // Core rules + diagonal Wayback + unbound diagonal fallback + unbound modifier explanation
+    assert.equal(matchRule(rules, "link", "U", {})?.where, "tab");
+    assert.equal(matchRule(rules, "link", "R", {})?.where, "tabshifted");
+    assert.equal(matchRule(rules, "link", "D", {})?.where, "current");
+    assert.equal(matchRule(rules, "link", "L", {})?.action, "copyMarkdown");
+    assert.equal(matchRule(rules, "link", "L", { shiftKey: true })?.action, "copy");
+    assert.equal(matchRule(rules, "link", "DL", { cardinal: "D" })?.action, "archive");
+    assert.equal(matchRule(rules, "link", "DR", { cardinal: "R" })?.where, "tabshifted");
+    assert.equal(matchRule(rules, "link", "R", { shiftKey: true }), null);
+
+    assert.equal(matchRule(rules, "text", "U", {})?.action, "search");
+    assert.equal(matchRule(rules, "text", "R", {})?.where, "tabshifted");
+    assert.equal(matchRule(rules, "text", "D", { metaKey: true })?.where, "current");
+    assert.equal(matchRule(rules, "text", "D", { ctrlKey: true })?.where, "current");
+    assert.equal(matchRule(rules, "image", "D", {})?.action, "saveUrl");
+    assert.equal(matchRule(rules, "image", "L", {})?.action, "copy");
+
+    assert.match(describeInvalidState("link", "", {}, "short", true, false), /距离过短/);
+    assert.match(describeInvalidState("link", "", {}, "short", true, true), /已取消/);
+    assert.match(describeInvalidState("link", "R", { shiftKey: true }, "unbound", true, false), /⇧→.*未绑定/);
+    assert.match(describeInvalidState("image", "U", { ctrlKey: true }, "unbound", true, true), /图片未绑定操作/);
+
+    h.winNode.dispatch("unload");
+    assert.equal(listeners.size, 0);
+    assert.equal(h.ctx.window.UCDragAndGo, undefined);
+  }
+
+  // 3. UrlBarProgress registers/cleans up listeners (kept available when re-enabled)
+  {
+    const h = createWindowHarness();
+    h.ctx.document.documentElement = new FakeNode("root", "window");
+    h.ctx.document.createElementNS = (_, tag) => new FakeNode("", tag);
+    const urlbar = h.makeNode("urlbar", "hbox");
+    const urlbarBg = h.makeNode("urlbar-background", "hbox");
+    urlbar.querySelector = (sel) => (sel.includes("urlbar-background") ? urlbarBg : null);
+    urlbarBg.style = {
+      props: {},
+      setProperty(k, v) { this.props[k] = v; },
+      removeProperty(k) { delete this.props[k]; }
+    };
+    urlbarBg.removeAttribute = (k) => urlbarBg.attrs.delete(k);
+    h.ctx.gBrowserInit = { delayedStartupFinished: true };
+    h.ctx.window.gBrowser = h.ctx.gBrowser;
+    const progressListeners = [];
+    h.ctx.gBrowser.addTabsProgressListener = (l) => progressListeners.push(l);
+    h.ctx.gBrowser.removeTabsProgressListener = (l) => {
+      const idx = progressListeners.indexOf(l);
+      if (idx >= 0) progressListeners.splice(idx, 1);
+    };
+    h.ctx.Services.prefs.addObserver = () => {};
+    h.ctx.Services.prefs.removeObserver = () => {};
+    h.ctx.Services.prefs.getStringPref = () => "";
+
+    const src = fs.readFileSync(path.join(JS_DIR, "UrlBarProgress.uc.js"), "utf8");
+    vm.runInNewContext(src, h.ctx, { filename: "UrlBarProgress.uc.js" });
+
+    assert.equal(progressListeners.length, 1);
+    assert.equal(urlbarBg.getAttribute("urlbar-progress-root"), "true");
+    h.winNode.dispatch("unload");
+    assert.equal(progressListeners.length, 0);
+    assert.equal(h.ctx.window.UrlBarProgress, undefined);
+  }
+});

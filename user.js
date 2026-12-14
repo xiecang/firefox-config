@@ -20,6 +20,8 @@ user_pref("uc.tweak.rounded-corners", true);
 user_pref("uc.tweak.sidebery-autohide", true);
 // 书签栏自动隐藏、悬停地址栏下拉显示（默认关闭，保持居中常显）
 user_pref("uc.tweak.autohide-bookmarks", false);
+// 默认禁用的 userChromeJS 脚本（逗号分隔；需要时可在 about:config 清空或删去对应文件名重新启用）
+user_pref("userChromeJS.scriptsDisabled", "UrlBarProgress.uc.js");
 
 // 菜单与外观平台适配（macOS / Windows）
 user_pref("widget.macos.native-context-menus", false);
