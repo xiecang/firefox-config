@@ -2058,7 +2058,16 @@ menuitem[command="Browser:OpenAboutContainers"] {
 }
 
 #unified-extensions-panel .unified-extensions-item-menu-button {
-    height: 32px !important;
+    height: 28px !important;
+    width: 28px !important;
+    min-width: 28px !important;
+    border-radius: 6px !important;
+    padding: 0 !important;
+    margin-inline: 2px !important;
+}
+
+#unified-extensions-panel .unified-extensions-item-menu-button.subviewbutton {
+    border-radius: 6px !important;
 }
 
 #unified-extensions-panel .unified-extensions-item-name {
@@ -2117,7 +2126,8 @@ menuitem[command="Browser:OpenAboutContainers"] {
     --menuitem-image: url("chrome://global/skin/icons/delete.svg");
 }
 
-#context-pdfjs-save-page {
+#context-pdfjs-save-page,
+#uc-context-saveimage-png {
     --menuitem-image: url("chrome://browser/skin/save.svg");
 }
 
@@ -2186,6 +2196,37 @@ menuitem[command="Browser:OpenAboutContainers"] {
 #openAllLinksPrivate,
 #menu_newPrivateTab {
     --menuitem-image: url("chrome://browser/skin/privateBrowsing.svg");
+}
+
+/* Unified Extensions Secondary Menu (#unified-extensions-context-menu) */
+#unified-extensions-context-menu-pin-to-toolbar,
+.unified-extensions-context-menu-pin-to-toolbar {
+    --menuitem-image: url("../icons/pin-tab.svg");
+}
+
+#unified-extensions-context-menu-move-widget-up,
+.unified-extensions-context-menu-move-widget-up {
+    --menuitem-image: url("chrome://global/skin/icons/arrow-up.svg");
+}
+
+#unified-extensions-context-menu-move-widget-down,
+.unified-extensions-context-menu-move-widget-down {
+    --menuitem-image: url("chrome://global/skin/icons/arrow-down.svg");
+}
+
+#unified-extensions-context-menu-manage-extension,
+.unified-extensions-context-menu-manage-extension {
+    --menuitem-image: url("chrome://global/skin/icons/settings.svg");
+}
+
+#unified-extensions-context-menu-remove-extension,
+.unified-extensions-context-menu-remove-extension {
+    --menuitem-image: url("chrome://global/skin/icons/delete.svg");
+}
+
+#unified-extensions-context-menu-report-extension,
+.unified-extensions-context-menu-report-extension {
+    --menuitem-image: url("chrome://global/skin/icons/warning.svg");
 }
 
 

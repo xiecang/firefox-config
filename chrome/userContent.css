@@ -7,33 +7,54 @@
 /** Sidebery Collapsed Icon-Only & ATBC Styles *********************************/
 @import url("css/sidebery-content.css");
 
-/** Complete Missing Icons in about:addons Popover Menus (Firefox 161 Nova) ****/
-@-moz-document url-prefix("about:addons") {
-  panel-item[action="preferences"]::part(button) {
-    background-image: url("chrome://global/skin/icons/settings.svg");
+/** Polish about:addons Secondary Popover Menus & Missing Icons (Firefox 162 Nova) */
+@-moz-document url-prefix("about:addons"), url-prefix("chrome://mozapps/content/extensions/aboutaddons.html") {
+  panel-list {
+    --panel-list-border-radius: 10px !important;
+    --panel-list-padding-block: 5px !important;
+    --panel-menuitem-border-radius: 6px !important;
+    --panel-menuitem-margin: 1px 5px !important;
+    --panel-menuitem-padding: 6px 10px !important;
+    --panel-menuitem-padding-inline: 10px !important;
+    min-width: 176px !important;
   }
 
-  panel-item[action="expand"]::part(button) {
-    background-image: url("chrome://mozapps/skin/extensions/extension.svg");
+  panel-item {
+    --panel-menuitem-border-radius: 6px !important;
+    --panel-menuitem-margin: 1px 5px !important;
+    --panel-menuitem-padding: 6px 10px !important;
+    --panel-menuitem-padding-inline: 10px !important;
   }
 
-  panel-item[action="check-for-updates"]::part(button) {
-    background-image: url("chrome://global/skin/icons/update-icon.svg");
+  panel-item[action="preferences"] {
+    --panel-item-icon: url("chrome://global/skin/icons/settings.svg") !important;
   }
 
-  panel-item[action="view-recent-updates"]::part(button) {
-    background-image: url("chrome://browser/skin/history.svg");
+  panel-item[action="expand"] {
+    --panel-item-icon: url("chrome://mozapps/skin/extensions/extension.svg") !important;
   }
 
-  panel-item[action="install-from-file"]::part(button) {
-    background-image: url("chrome://global/skin/icons/folder.svg");
+  panel-item[action="check-for-updates"] {
+    --panel-item-icon: url("chrome://global/skin/icons/update-icon.svg") !important;
   }
 
-  panel-item[action="debug-addons"]::part(button) {
-    background-image: url("chrome://global/skin/icons/developer.svg");
+  panel-item[action="view-recent-updates"] {
+    --panel-item-icon: url("chrome://browser/skin/history.svg") !important;
   }
 
-  panel-item[action="manage-shortcuts"]::part(button) {
-    background-image: url("chrome://global/skin/icons/edit.svg");
+  panel-item[action="install-from-file"] {
+    --panel-item-icon: url("chrome://global/skin/icons/folder.svg") !important;
+  }
+
+  panel-item[action="debug-addons"] {
+    --panel-item-icon: url("chrome://global/skin/icons/developer.svg") !important;
+  }
+
+  panel-item[action="manage-shortcuts"] {
+    --panel-item-icon: url("chrome://global/skin/icons/edit.svg") !important;
+  }
+
+  panel-item[action="reset-update-states"] {
+    --panel-item-icon: url("chrome://global/skin/icons/reload.svg") !important;
   }
 }
