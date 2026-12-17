@@ -116,26 +116,53 @@
       margin-top: 4px !important;
     }
 
-    /* Firefox Multi-Account Containers: leading 3px indicator pill + subtle directional wash */
+    /* Firefox Multi-Account Containers: leading 3px indicator pill + subtle full-width gradient */
     & .Tab[data-pin="false"][data-container-color] .body {
       padding-left: calc(var(--tabs-padding, 2px) + 6px) !important;
       background-image: linear-gradient(
         90deg,
-        color-mix(in srgb, var(--color) 16%, transparent) 0%,
-        color-mix(in srgb, var(--color) 5%, transparent) 38%,
-        transparent 74%
+        color-mix(in srgb, var(--color) 11%, transparent) 0%,
+        color-mix(in srgb, var(--color) 6%, transparent) 52%,
+        color-mix(in srgb, var(--color) 2.5%, transparent) 100%
       ) !important;
+      box-shadow:
+        inset 0 0 0 1px color-mix(in srgb, var(--color) 12%, transparent),
+        var(--frame-el-shadow, none) !important;
+    }
+
+    & .Tab[data-pin="false"][data-container-color]:hover:not([data-active="true"]) .body {
+      background-image: linear-gradient(
+        90deg,
+        color-mix(in srgb, var(--color) 15%, transparent) 0%,
+        color-mix(in srgb, var(--color) 9%, transparent) 52%,
+        color-mix(in srgb, var(--color) 4%, transparent) 100%
+      ) !important;
+      box-shadow:
+        inset 0 0 0 1px color-mix(in srgb, var(--color) 22%, transparent),
+        var(--frame-el-shadow, none) !important;
+    }
+
+    & .Tab[data-pin="false"][data-container-color][data-discarded="true"]:not([data-active="true"]) .body {
+      background-image: linear-gradient(
+        90deg,
+        color-mix(in srgb, var(--color) 7%, transparent) 0%,
+        color-mix(in srgb, var(--color) 3.5%, transparent) 52%,
+        color-mix(in srgb, var(--color) 1.5%, transparent) 100%
+      ) !important;
+      box-shadow:
+        inset 0 0 0 1px color-mix(in srgb, var(--color) 8%, transparent),
+        var(--frame-el-shadow, none) !important;
     }
 
     & .Tab[data-pin="false"][data-container-color][data-active="true"] .body {
       background-image: linear-gradient(
         90deg,
-        color-mix(in srgb, var(--color) 22%, transparent) 0%,
-        color-mix(in srgb, var(--color) 8%, transparent) 44%,
-        transparent 80%
+        color-mix(in srgb, var(--color) 16%, transparent) 0%,
+        color-mix(in srgb, var(--color) 9%, transparent) 52%,
+        color-mix(in srgb, var(--color) 3.5%, transparent) 100%
       ) !important;
       box-shadow:
-        inset 0 0 0 1px color-mix(in srgb, var(--color) 42%, transparent),
+        inset 0 0 0 1px color-mix(in srgb, var(--color) 34%, transparent),
         var(--tabs-activated-shadow, none) !important;
     }
 
@@ -158,25 +185,31 @@
     }
 
     & .Tab[data-discarded="true"][data-container-color] > .body .ctx {
-      opacity: 0.72 !important;
+      opacity: 0.56 !important;
     }
 
-    /* Pinned container tabs: centered bottom pill + soft upward tint */
+    /* Pinned container tabs: centered bottom pill + soft full-card upward tint */
     & .Tab[data-pin="true"][data-container-color] .body {
       background-image: linear-gradient(
         0deg,
-        color-mix(in srgb, var(--color) 20%, transparent) 0%,
-        color-mix(in srgb, var(--color) 6%, transparent) 64%,
-        transparent 100%
+        color-mix(in srgb, var(--color) 16%, transparent) 0%,
+        color-mix(in srgb, var(--color) 8%, transparent) 55%,
+        color-mix(in srgb, var(--color) 3%, transparent) 100%
       ) !important;
       box-shadow:
-        inset 0 0 0 1px color-mix(in srgb, var(--color) 24%, transparent),
+        inset 0 0 0 1px color-mix(in srgb, var(--color) 18%, transparent),
         var(--frame-el-shadow, none) !important;
     }
 
     & .Tab[data-pin="true"][data-container-color][data-active="true"] .body {
+      background-image: linear-gradient(
+        0deg,
+        color-mix(in srgb, var(--color) 19%, transparent) 0%,
+        color-mix(in srgb, var(--color) 10%, transparent) 55%,
+        color-mix(in srgb, var(--color) 4%, transparent) 100%
+      ) !important;
       box-shadow:
-        inset 0 0 0 1px color-mix(in srgb, var(--color) 52%, transparent),
+        inset 0 0 0 1px color-mix(in srgb, var(--color) 36%, transparent),
         var(--tabs-activated-shadow, none) !important;
     }
 
@@ -283,22 +316,33 @@
         padding: 0 !important;
         background-image: linear-gradient(
           135deg,
-          color-mix(in srgb, var(--color) 20%, transparent) 0%,
-          color-mix(in srgb, var(--color) 8%, transparent) 100%
+          color-mix(in srgb, var(--color) 14%, transparent) 0%,
+          color-mix(in srgb, var(--color) 6%, transparent) 100%
         ) !important;
         box-shadow:
-          inset 0 0 0 1px color-mix(in srgb, var(--color) 36%, transparent),
+          inset 0 0 0 1px color-mix(in srgb, var(--color) 26%, transparent),
+          var(--frame-el-shadow, none) !important;
+      }
+
+      & .Tab[data-pin="false"][data-container-color][data-discarded="true"]:not([data-active="true"]) .body {
+        background-image: linear-gradient(
+          135deg,
+          color-mix(in srgb, var(--color) 8%, transparent) 0%,
+          color-mix(in srgb, var(--color) 3.5%, transparent) 100%
+        ) !important;
+        box-shadow:
+          inset 0 0 0 1px color-mix(in srgb, var(--color) 16%, transparent),
           var(--frame-el-shadow, none) !important;
       }
 
       & .Tab[data-pin="false"][data-container-color][data-active="true"] .body {
         background-image: linear-gradient(
           135deg,
-          color-mix(in srgb, var(--color) 28%, transparent) 0%,
-          color-mix(in srgb, var(--color) 12%, transparent) 100%
+          color-mix(in srgb, var(--color) 19%, transparent) 0%,
+          color-mix(in srgb, var(--color) 8%, transparent) 100%
         ) !important;
         box-shadow:
-          inset 0 0 0 1.5px color-mix(in srgb, var(--color) 65%, transparent),
+          inset 0 0 0 1.5px color-mix(in srgb, var(--color) 44%, transparent),
           var(--tabs-activated-shadow, none) !important;
       }
 
