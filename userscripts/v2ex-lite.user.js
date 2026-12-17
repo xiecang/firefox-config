@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         V2EX Lite
 // @namespace    https://github.com/xiecang/firefox-config
-// @version      1.4.4
+// @version      1.4.6
 // @description  安静克制的零依赖 V2EX 增强：V2Next 同款统一头像尺寸、每日自动签到、OP 徽章、V2EX 记事本云同步用户标签（兼容原 V2Next `--用户标签--` 存储格式）、Imgur 第三方反代、跨页合并与圆角树状楼中楼（与官方共存）、Base64 一键解码
 // @author       xiecang
 // @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij4gPGRlZnM+IDxsaW5lYXJHcmFkaWVudCBpZD0iYmciIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIj4gPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iI2ZmZmZmZiIvPiA8c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiNlYmVkZjAiLz4gPC9saW5lYXJHcmFkaWVudD4gPGxpbmVhckdyYWRpZW50IGlkPSJmZyIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiPiA8c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjMWQxZDFmIi8+IDxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzQ4NDg0YSIvPiA8L2xpbmVhckdyYWRpZW50PiA8L2RlZnM+IDxyZWN0IHg9IjIiIHk9IjIiIHdpZHRoPSI2MCIgaGVpZ2h0PSI2MCIgcng9IjE0IiBmaWxsPSJ1cmwoI2JnKSIvPiA8cmVjdCB4PSIyLjUiIHk9IjIuNSIgd2lkdGg9IjU5IiBoZWlnaHQ9IjU5IiByeD0iMTMuNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjY2ZkNGRjIi8+IDxwYXRoIGQ9Ik0xNi4yIDE2aDIxLjVjMS4xIDAgMi4xLjUgMi44IDEuM2wxMS4yIDEyLjZjMS4xIDEuMiAxLjEgMyAwIDQuMkw0MC41IDQ2LjdjLS43LjgtMS43IDEuMy0yLjggMS4zSDE2LjJjLTEgMC0xLjktLjgtMS45LTEuOVYzNmgyMC40bDMuOC00LTMuOC00SDE0LjNWMTcuOWMwLTEgLjktMS45IDEuOS0xLjl6IiBmaWxsPSJ1cmwoI2ZnKSIvPiA8L3N2Zz4=
@@ -22,6 +22,9 @@
     const TAG_PREFIX = "--用户标签--";
     const TAG_CACHE_TTL_MS = 5 * 60 * 1000;
     const MAX_MERGE_PAGES = 10;
+    const MAX_OFFICIAL_VISUAL_DEPTH = 5;
+    const FETCH_CONCURRENCY = 3;
+    const FETCH_RETRIES = 1;
 
     const DEFAULT_CFG = {
         // "auto": 仅在原生平铺模式启用轻量嵌套树，检测到 V2EX 官方楼中楼时始终让位共存；"flat": 关闭脚本嵌套
@@ -570,78 +573,443 @@
         }
     }
 
-    // 5. 检测是否已存在 V2EX 官方楼中楼（2026+ .reply-threads-d / .reply-threads-b / .reply-threads-f 共存判断）
-    function hasOfficialThreadedReplies() {
-        return Boolean(
-            document.querySelector(
-                '.reply-threads:not(.reply-threads-off), .reply-threads-d, .reply-threads-b, .reply-threads-f, .cell[data-depth], .reply-tree-join, .reply-tree-line, .reply-toggle, .reply-group, .reply_thread, .nested-replies, [data-reply-thread], .cell[id^="r_"] .cell[id^="r_"]'
-            )
-        );
+    // 5. 识别 V2EX 官方回复模式：
+    //    - "tree": 官方树状 .reply-threads-d（保留官方树结构与折叠交互，把漏网的 data-depth="0" 孤儿回复按原生 DOM 补挂入树）
+    //    - "lanes": 官方泳道线 .reply-threads-f（保持时间序，为漏网回复补全 data-parent-id 后触发官方重绘）
+    //    - "external": 已被第三方脚本嵌套（完全让位）
+    //    - "none": 原生平铺 .reply-threads-off 或纯气泡 .reply-threads-b（启用脚本圆角树状嵌套）
+    function detectOfficialThreadMode(replyBox, root = document) {
+        if (root.querySelector('.reply-group, .reply_thread, .nested-replies, [data-reply-thread], .cell[id^="r_"] .cell[id^="r_"]')) {
+            return "external";
+        }
+        if (
+            replyBox?.classList?.contains("reply-threads-d") ||
+            root.querySelector(".reply-threads-d, .cell[data-depth], .reply-tree-join, .reply-tree-line, .reply-toggle")
+        ) {
+            return "tree";
+        }
+        if (replyBox?.classList?.contains("reply-threads-f") || root.querySelector(".reply-threads-f")) {
+            return "lanes";
+        }
+        return "none";
     }
 
-    // 6. 轻量楼中楼嵌套树重构（按 #楼层号 与 @用户名 就近匹配父回复）
-    function buildNestedReplies(replies) {
-        if (!replies.length) return 0;
+    function extractOfficialParents(cells, outMap = new Map()) {
+        const depthStack = [];
+        for (const cell of cells) {
+            const replyId = cell.dataset?.replyId || String(cell.id || "").replace(/^r_/, "");
+            if (!replyId) continue;
+            const explicitParent = cell.dataset?.parentId || cell.getAttribute?.("data-parent-id") || "";
+            const rawDepth = cell.getAttribute?.("data-depth");
+            const depth = rawDepth !== null && rawDepth !== "" ? Number(rawDepth) : 0;
+            if (explicitParent) {
+                outMap.set(replyId, explicitParent);
+            } else if (depth > 0 && depthStack[depth - 1]) {
+                outMap.set(replyId, depthStack[depth - 1]);
+            }
+            depthStack[depth] = replyId;
+            depthStack.length = depth + 1;
+        }
+        return outMap;
+    }
 
-        const floorMap = new Map();
-        const latestByUser = new Map();
-        const nodes = [];
-
-        for (const cell of replies) {
-            const author = cell.querySelector("strong a.dark")?.textContent?.trim() || "";
-            const floorText = cell.querySelector("span.no")?.textContent?.trim() || "";
-            const floor = Number(floorText) || 0;
-            const contentEl = cell.querySelector(".reply_content");
-            const text = contentEl?.textContent || "";
-
-            let parent = null;
-            const floorRef = text.match(/#(\d+)\b/);
-            if (floorRef) {
-                const refNum = Number(floorRef[1]);
-                if (refNum > 0 && refNum < floor && floorMap.has(refNum)) {
-                    parent = floorMap.get(refNum);
+    // 6. 轻量楼中楼嵌套树重构（支持 data-parent-id、@用户/纯文本 @、自回复、#楼层/N楼 与增量追加）
+    function collectReplyTextForMatching(container, { includeMemberLinks = true } = {}) {
+        if (!container) return "";
+        if (typeof document.createTreeWalker !== "function" || typeof NodeFilter === "undefined") {
+            return container.textContent || "";
+        }
+        const parts = [];
+        const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+        let node = walker.nextNode();
+        while (node) {
+            const parentEl = node.parentElement;
+            if (!parentEl?.closest?.("code, pre, .xc-v2-decode, .reply-quote, .reply-strip")) {
+                const anchor = parentEl?.closest?.("a");
+                const isMemberAnchor = Boolean(anchor?.getAttribute?.("href")?.startsWith("/member/"));
+                if (!anchor || (includeMemberLinks && isMemberAnchor)) {
+                    parts.push(node.nodeValue || "");
                 }
             }
-            if (!parent && contentEl) {
-                const mentioned = Array.from(contentEl.querySelectorAll('a[href^="/member/"]'))
-                    .map(a => a.textContent?.trim())
-                    .filter(u => u && u !== author);
-                for (const u of mentioned) {
-                    if (latestByUser.has(u)) {
-                        parent = latestByUser.get(u);
-                        break;
-                    }
-                }
-            }
+            node = walker.nextNode();
+        }
+        return parts.join(" ");
+    }
 
-            const node = { cell, author, floor, parent, children: [] };
-            if (parent) parent.children.push(node);
-            nodes.push(node);
+    function extractReplyMentions(contentEl) {
+        if (!contentEl) return [];
+        const list = [];
+        const seen = new Set();
+        const add = (raw) => {
+            const name = String(raw || "").trim();
+            if (!name) return;
+            const key = name.toLowerCase();
+            if (seen.has(key)) return;
+            seen.add(key);
+            list.push({ name, key });
+        };
 
-            if (floor > 0) floorMap.set(floor, node);
-            if (author) latestByUser.set(author, node);
+        for (const a of contentEl.querySelectorAll('a[href^="/member/"]')) {
+            if (a.closest?.(".reply-quote, .reply-strip")) continue;
+            const hrefUser = (a.getAttribute("href") || "").replace(/^\/member\//, "").split(/[/?#]/)[0];
+            add(a.textContent?.trim() || hrefUser);
         }
 
-        let nestedCount = 0;
-        const attachChildren = (node, depth) => {
-            if (!node.children.length) return;
-            const wrap = document.createElement("div");
-            wrap.className = "xc-v2-nested";
-            wrap.dataset.depth = String(Math.min(depth, 4));
+        // 兜底识别中文标点紧贴导致 V2EX 未自动成链的纯文本 @username（排除邮箱）
+        const plain = collectReplyTextForMatching(contentEl, { includeMemberLinks: false });
+        const plainRe = /(?<![A-Za-z0-9._-])@([A-Za-z0-9_-]{2,32})(?![A-Za-z0-9._-])/g;
+        let m;
+        while ((m = plainRe.exec(plain)) !== null) {
+            add(m[1]);
+        }
+        return list;
+    }
 
-            for (const child of node.children) {
-                wrap.appendChild(child.cell);
-                nestedCount += 1;
-                attachChildren(child, depth + 1);
+    function extractFloorReference(contentEl) {
+        const cleaned = collectReplyTextForMatching(contentEl, { includeMemberLinks: true })
+            .replace(/https?:\/\/\S+/gi, " ")
+            .replace(/\b(?:issue|pr|pull|bug|commit|fix|mr|no\.?)\s*#\d+\b/gi, " ");
+        const hashMatch = cleaned.match(/#(\d+)(?:[FfLl])?(?![A-Za-z0-9_])/);
+        if (hashMatch) return Number(hashMatch[1]) || 0;
+        const cnMatch = cleaned.match(/(?:^|[\s，,。：:；;（(@]|回复|同意|同|支持|赞同|附议|顶|看|问下?)(?:第\s*)?(\d{1,4})\s*楼/);
+        if (cnMatch) return Number(cnMatch[1]) || 0;
+        return 0;
+    }
+
+    function createThreadState() {
+        return {
+            floorMap: new Map(),
+            replyIdMap: new Map(),
+            latestByUser: new Map(),
+            nodeByCell: new WeakMap()
+        };
+    }
+
+    function attachChildToParent(parentNode, childNode) {
+        const depth = Math.min(parentNode.depth + 1, 4);
+        childNode.depth = parentNode.depth + 1;
+        let wrap = Array.from(parentNode.cell.children || []).find(
+            el => el.classList?.contains?.("xc-v2-nested")
+        );
+        if (!wrap) {
+            wrap = document.createElement("div");
+            wrap.className = "xc-v2-nested";
+            wrap.dataset.depth = String(depth);
+            parentNode.cell.classList.add("xc-v2-has-children");
+            parentNode.cell.appendChild(wrap);
+        }
+        wrap.appendChild(childNode.cell);
+    }
+
+    function resolveInferredParent(cell, authorKey, floor, contentEl, state, officialParentId = "") {
+        const parentId = officialParentId || cell.dataset?.parentId || cell.getAttribute?.("data-parent-id") || "";
+        if (parentId && state.replyIdMap.has(parentId)) {
+            const candidate = state.replyIdMap.get(parentId);
+            if (candidate && candidate.cell !== cell && !cell.contains?.(candidate.cell)) {
+                return candidate;
             }
-            node.cell.classList.add("xc-v2-has-children");
-            node.cell.appendChild(wrap);
+        }
+        if (!contentEl) return null;
+
+        const mentions = extractReplyMentions(contentEl);
+        const mentionKeys = new Set(mentions.map(m => m.key));
+        const refNum = extractFloorReference(contentEl);
+        const floorCandidate =
+            refNum > 0 && (floor === 0 || refNum < floor) && state.floorMap.has(refNum)
+                ? state.floorMap.get(refNum)
+                : null;
+
+        let otherMentionCandidate = null;
+        for (const m of mentions) {
+            if (m.key !== authorKey && state.latestByUser.has(m.key)) {
+                otherMentionCandidate = state.latestByUser.get(m.key);
+                break;
+            }
+        }
+        const selfMentionCandidate =
+            authorKey && mentionKeys.has(authorKey) && state.latestByUser.has(authorKey)
+                ? state.latestByUser.get(authorKey)
+                : null;
+        const mentionCandidate = otherMentionCandidate || selfMentionCandidate;
+
+        let parent = null;
+        if (floorCandidate) {
+            // 同时存在可匹配的 @用户 时校验一致性，避免正文中无关 #数字 劫持目标父楼层
+            parent = (!mentionCandidate || mentionKeys.has(floorCandidate.authorKey))
+                ? floorCandidate
+                : mentionCandidate;
+        } else {
+            parent = mentionCandidate;
+        }
+
+        if (parent && (parent.cell === cell || cell.contains?.(parent.cell))) {
+            return null;
+        }
+        return parent;
+    }
+
+    function readCellMeta(cell) {
+        const author = (
+            cell.querySelector("strong a.dark") ||
+            cell.querySelector('strong a[href^="/member/"]')
+        )?.textContent?.trim() || "";
+        const floor = Number(cell.querySelector("span.no")?.textContent?.trim() || "") || 0;
+        const replyId = cell.dataset?.replyId || String(cell.id || "").replace(/^r_/, "");
+        return { author, authorKey: author.toLowerCase(), floor, replyId };
+    }
+
+    function buildNestedReplies(replies, state = createThreadState()) {
+        if (!replies.length) return { nestedCount: 0, state };
+
+        let nestedCount = 0;
+
+        for (const cell of replies) {
+            if (!cell || state.nodeByCell.has(cell)) continue;
+            const { author, authorKey, floor, replyId } = readCellMeta(cell);
+            if (replyId && state.replyIdMap.has(replyId)) continue;
+            const contentEl = cell.querySelector(".reply_content");
+
+            const parent = resolveInferredParent(cell, authorKey, floor, contentEl, state);
+
+            const node = { cell, author, authorKey, floor, replyId, parent, depth: 0 };
+            state.nodeByCell.set(cell, node);
+
+            if (parent) {
+                attachChildToParent(parent, node);
+                nestedCount += 1;
+            }
+
+            if (floor > 0) state.floorMap.set(floor, node);
+            if (replyId) state.replyIdMap.set(replyId, node);
+            if (authorKey) state.latestByUser.set(authorKey, node);
+        }
+
+        return { nestedCount, state };
+    }
+
+    // 针对 V2EX 官方树状楼中楼（.reply-threads-d）：保留官方服务端父子关系，将漏网的 data-depth="0" 孤儿回复按原生 DOM 补挂入树
+    function rebuildOfficialTreeReplies(replyBox, cells, officialParents, forceRebuild = false) {
+        if (!replyBox || !cells.length) return { graftedCount: 0, rebuilt: false };
+
+        const uniqueCells = [];
+        const seenReplyIds = new Set();
+        for (const cell of cells) {
+            const { replyId } = readCellMeta(cell);
+            if (replyId && seenReplyIds.has(replyId)) continue;
+            if (replyId) seenReplyIds.add(replyId);
+            uniqueCells.push(cell);
+        }
+
+        // 先按楼层时间升序建立索引，确保 @用户 / #楼层 按真实发帖顺序解析（不受官方 DFS 重排干扰）
+        const byFloor = uniqueCells
+            .map((cell, idx) => ({ cell, idx, ...readCellMeta(cell) }))
+            .sort((a, b) => (a.floor || a.idx) - (b.floor || b.idx) || a.idx - b.idx);
+
+        const state = createThreadState();
+        const nodes = [];
+        const nodeById = new Map();
+        for (const item of byFloor) {
+            const node = {
+                ...item,
+                parent: null,
+                children: [],
+                depth: 0,
+                visualDepth: 0,
+                descendantCount: 0,
+                officialParentId: officialParents.get(item.replyId) || item.cell.dataset?.parentId || ""
+            };
+            nodes.push(node);
+            if (node.replyId) nodeById.set(node.replyId, node);
+        }
+
+        let graftedCount = 0;
+        const createsCycle = (child, candidateParent) => {
+            let cur = candidateParent;
+            while (cur) {
+                if (cur === child) return true;
+                cur = cur.parent;
+            }
+            return false;
         };
 
         for (const node of nodes) {
-            if (!node.parent) attachChildren(node, 1);
+            let parent = null;
+            if (node.officialParentId && nodeById.has(node.officialParentId)) {
+                parent = nodeById.get(node.officialParentId);
+            } else {
+                const inferred = resolveInferredParent(
+                    node.cell,
+                    node.authorKey,
+                    node.floor,
+                    node.cell.querySelector(".reply_content"),
+                    state
+                );
+                if (inferred) {
+                    parent = inferred;
+                    graftedCount += 1;
+                }
+            }
+
+            if (parent && createsCycle(node, parent)) {
+                parent = null;
+            }
+            node.parent = parent;
+            if (parent) parent.children.push(node);
+
+            if (node.floor > 0) state.floorMap.set(node.floor, node);
+            if (node.replyId) state.replyIdMap.set(node.replyId, node);
+            if (node.authorKey) state.latestByUser.set(node.authorKey, node);
         }
-        return nestedCount;
+
+        if (!graftedCount && !forceRebuild) {
+            return { graftedCount: 0, rebuilt: false };
+        }
+
+        const existingMoreText = replyBox.querySelector(".reply-tree-more")?.textContent || "";
+        const useZhMore = /回复/.test(existingMoreText);
+        const roots = nodes.filter(n => !n.parent);
+
+        const countDescendants = (node) => {
+            let total = 0;
+            for (const ch of node.children) {
+                total += 1 + countDescendants(ch);
+            }
+            node.descendantCount = total;
+            return total;
+        };
+        for (const r of roots) countDescendants(r);
+
+        const frag = document.createDocumentFragment();
+        const emitNode = (node, depth, ancestors) => {
+            node.depth = depth;
+            node.visualDepth = Math.min(depth, MAX_OFFICIAL_VISUAL_DEPTH);
+            const cell = node.cell;
+
+            cell.dataset.depth = String(node.depth);
+            cell.setAttribute?.("data-depth", String(node.depth));
+            cell.style.setProperty?.("--depth", String(node.visualDepth));
+            cell.classList.remove?.("reply-tree-folded", "reply-tree-hidden");
+
+            for (const old of Array.from(cell.children || [])) {
+                if (
+                    old.classList?.contains("reply-tree-line") ||
+                    old.classList?.contains("reply-tree-join") ||
+                    old.classList?.contains("reply-toggle")
+                ) {
+                    old.remove();
+                }
+            }
+            for (const oldMore of cell.querySelectorAll(".reply-tree-more")) {
+                oldMore.remove();
+            }
+
+            const firstTable = cell.querySelector(":scope > table") || cell.firstChild;
+            const insertBeforeContent = (el) => {
+                if (firstTable && firstTable.parentElement === cell) cell.insertBefore(el, firstTable);
+                else cell.appendChild(el);
+            };
+
+            // 为每个仍有后续同级分支的祖先绘制贯穿竖线（匹配 V2EX 原生 .reply-tree-line 坐标与悬停高亮）
+            for (let i = 0; i < ancestors.length; i++) {
+                const anc = ancestors[i];
+                const branchChild = ancestors[i + 1] || node;
+                const siblings = anc.children;
+                const isLastBranch = siblings[siblings.length - 1] === branchChild;
+                if (!isLastBranch && anc.replyId && anc.visualDepth < node.visualDepth) {
+                    const line = document.createElement("div");
+                    line.className = "reply-tree-line";
+                    line.dataset.for = anc.replyId;
+                    line.setAttribute?.("data-for", anc.replyId);
+                    line.style.setProperty?.("--level", String(anc.visualDepth));
+                    insertBeforeContent(line);
+                }
+            }
+
+            if (node.parent && node.parent.replyId) {
+                const join = document.createElement("div");
+                const isCappedStraight = node.visualDepth === node.parent.visualDepth;
+                join.className = isCappedStraight ? "reply-tree-join reply-tree-straight" : "reply-tree-join";
+                join.dataset.for = node.parent.replyId;
+                join.setAttribute?.("data-for", node.parent.replyId);
+                insertBeforeContent(join);
+            }
+
+            if (node.children.length) {
+                const toggle = document.createElement("button");
+                toggle.type = "button";
+                toggle.className = "reply-toggle reply-toggle-big";
+                toggle.setAttribute("aria-expanded", "true");
+                toggle.setAttribute("aria-label", useZhMore ? "折叠回复" : "Fold replies");
+                insertBeforeContent(toggle);
+
+                const contentHost = cell.querySelector(".reply_content")?.parentElement;
+                if (contentHost) {
+                    const more = document.createElement("button");
+                    more.type = "button";
+                    more.className = "reply-tree-more";
+                    more.textContent = useZhMore
+                        ? `${node.descendantCount} 条回复`
+                        : `${node.descendantCount} ${node.descendantCount === 1 ? "reply" : "replies"}`;
+                    contentHost.appendChild(more);
+                }
+            }
+
+            frag.appendChild(cell);
+            const nextAncestors = ancestors.concat(node);
+            for (const child of node.children) {
+                emitNode(child, depth + 1, nextAncestors);
+            }
+        };
+
+        for (const root of roots) emitNode(root, 0, []);
+
+        // 插入到首条底部锚点（广告/底部分页/合并提示）之前，避免广告插入父子楼层之间切断树线
+        const trailingAnchor = Array.from(replyBox.children || []).find(
+            el =>
+                el.classList?.contains("reply-ad") ||
+                el.classList?.contains("xc-v2-merge-note") ||
+                (el.classList?.contains("ps_container") && el !== replyBox.querySelector(".ps_container"))
+        );
+        if (trailingAnchor) replyBox.insertBefore(frag, trailingAnchor);
+        else replyBox.appendChild(frag);
+
+        return { graftedCount, rebuilt: true };
+    }
+
+    // 针对 V2EX 官方泳道线（.reply-threads-f）：补齐缺失的 data-parent-id 后触发官方重绘
+    function patchOfficialLanesReplies(cells) {
+        if (!cells.length) return 0;
+        const state = createThreadState();
+        let patched = 0;
+
+        for (const cell of cells) {
+            const { author, authorKey, floor, replyId } = readCellMeta(cell);
+            if (!replyId || state.replyIdMap.has(replyId)) continue;
+            const existingParentId = cell.dataset?.parentId || cell.getAttribute?.("data-parent-id") || "";
+            if (!existingParentId) {
+                const parent = resolveInferredParent(cell, authorKey, floor, cell.querySelector(".reply_content"), state);
+                if (parent?.replyId) {
+                    cell.dataset.parentId = parent.replyId;
+                    cell.setAttribute("data-parent-id", parent.replyId);
+                    patched += 1;
+                }
+            }
+            const node = { cell, author, authorKey, floor, replyId };
+            if (floor > 0) state.floorMap.set(floor, node);
+            state.replyIdMap.set(replyId, node);
+            if (authorKey) state.latestByUser.set(authorKey, node);
+        }
+
+        if (patched > 0) {
+            try {
+                const container = document.getElementById("topic-replies");
+                if (typeof window.drawReplyLines === "function") window.drawReplyLines(container);
+                else if (typeof unsafeWindow !== "undefined" && typeof unsafeWindow.drawReplyLines === "function") {
+                    unsafeWindow.drawReplyLines(container);
+                }
+            } catch {}
+        }
+        return patched;
     }
 
     // `=`、`+`、`/` 属非单词字符，不能用 `\b` 界定边界；改用字符集前后断言
@@ -788,49 +1156,83 @@
         );
     }
 
-    async function mergeOtherTopicPages(replyBox, opName) {
-        if (!replyBox || !config.mergePages) return { mergedPages: 1, totalPages: 1 };
+    function computeMergePages(curPage, totalPages, maxPages = MAX_MERGE_PAGES) {
+        if (totalPages <= 1) return [];
+        const start = totalPages <= maxPages || curPage <= maxPages
+            ? 1
+            : Math.max(1, curPage - maxPages + 1);
+        const end = Math.min(totalPages, start + maxPages - 1);
+        const pages = [];
+        for (let p = start; p <= end; p++) pages.push(p);
+        return pages;
+    }
 
-        const pagerCells = getPaginationCells(replyBox);
-        if (!pagerCells.length) return { mergedPages: 1, totalPages: 1 };
-
-        const topicMatch = location.pathname.match(/^\/t\/(\d+)/);
-        if (!topicMatch) return { mergedPages: 1, totalPages: 1 };
-        const topicId = topicMatch[1];
-
-        const curPage = Number(pagerCells[0].querySelector(".page_current")?.textContent?.trim()) || 1;
-        const pageNums = new Set([curPage]);
-        for (const a of pagerCells[0].querySelectorAll("a.page_normal")) {
-            const n = Number(a.textContent?.trim());
-            if (Number.isInteger(n) && n >= 1) pageNums.add(n);
-        }
-        const sortedAllPages = Array.from(pageNums).sort((a, b) => a - b);
-        const totalPages = sortedAllPages[sortedAllPages.length - 1] || 1;
-        if (totalPages <= 1) return { mergedPages: 1, totalPages: 1 };
-
-        // 限制最大并发拉取页数，避免千层超长贴卡顿或触发限流
-        const targetPages = sortedAllPages.slice(0, MAX_MERGE_PAGES);
-        const pagesToFetch = targetPages.filter(p => p !== curPage);
-        if (!pagesToFetch.length) return { mergedPages: 1, totalPages };
-
-        const results = await Promise.allSettled(
-            pagesToFetch.map(async (pageNo) => {
+    async function fetchTopicPageCells(topicId, pageNo, retries = FETCH_RETRIES) {
+        let lastErr = null;
+        for (let attempt = 0; attempt <= retries; attempt++) {
+            try {
                 const res = await fetch(`/t/${topicId}?p=${pageNo}`, { credentials: "same-origin" });
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const doc = parseHtml(await res.text());
-                const fetchedCells = Array.from(doc.querySelectorAll('#Main .box .cell[id^="r_"]'));
-                return { pageNo, cells: fetchedCells };
-            })
-        );
+                const cells = Array.from(doc.querySelectorAll('#Main .box .cell[id^="r_"]'));
+                if (!cells.length) throw new Error("Empty reply page");
+                return cells;
+            } catch (err) {
+                lastErr = err;
+                if (attempt < retries) {
+                    await new Promise(r => setTimeout(r, 350));
+                }
+            }
+        }
+        throw lastErr;
+    }
+
+    async function mergeOtherTopicPages(replyBox, opName, officialParents = null) {
+        if (!replyBox || !config.mergePages) return { mergedPages: 1, totalPages: 1, failedPages: [] };
+
+        const pagerCells = getPaginationCells(replyBox);
+        if (!pagerCells.length) return { mergedPages: 1, totalPages: 1, failedPages: [] };
+
+        const topicMatch = location.pathname.match(/^\/t\/(\d+)/);
+        if (!topicMatch) return { mergedPages: 1, totalPages: 1, failedPages: [] };
+        const topicId = topicMatch[1];
+
+        const curPage = Number(pagerCells[0].querySelector(".page_current")?.textContent?.trim()) || 1;
+        const maxInput = Number(pagerCells[0].querySelector("input.page_input")?.getAttribute("max")) || 0;
+        let totalPages = Math.max(curPage, maxInput);
+        for (const a of pagerCells[0].querySelectorAll("a.page_normal")) {
+            const n = Number(a.textContent?.trim());
+            if (Number.isInteger(n) && n > totalPages) totalPages = n;
+        }
+        if (totalPages <= 1) return { mergedPages: 1, totalPages: 1, failedPages: [] };
+
+        // 计算连续合并窗口（从 input.page_input[max] 推导，避免省略号分页跳过中间页）
+        const targetPages = computeMergePages(curPage, totalPages, MAX_MERGE_PAGES);
+        const pagesToFetch = targetPages.filter(p => p !== curPage);
+        if (!pagesToFetch.length) return { mergedPages: 1, totalPages, failedPages: [] };
 
         const pageMap = new Map();
         pageMap.set(curPage, Array.from(replyBox.querySelectorAll(':scope > .cell[id^="r_"]')));
-        for (const item of results) {
-            if (item.status === "fulfilled" && item.value.cells.length) {
-                pageMap.set(item.value.pageNo, item.value.cells);
-            }
-        }
-        if (pageMap.size <= 1) return { mergedPages: 1, totalPages };
+        const failedPages = [];
+
+        // 低并发队列拉取，降低长帖突发并发触发 V2EX / Cloudflare 429 的概率
+        let cursor = 0;
+        const workerCount = Math.min(FETCH_CONCURRENCY, pagesToFetch.length);
+        await Promise.all(
+            Array.from({ length: workerCount }, async () => {
+                while (cursor < pagesToFetch.length) {
+                    const pageNo = pagesToFetch[cursor++];
+                    try {
+                        const cells = await fetchTopicPageCells(topicId, pageNo);
+                        if (officialParents) extractOfficialParents(cells, officialParents);
+                        pageMap.set(pageNo, cells);
+                    } catch {
+                        failedPages.push(pageNo);
+                    }
+                }
+            })
+        );
+        if (pageMap.size <= 1) return { mergedPages: 1, totalPages, failedPages };
 
         // 按页序去重：保留当前页已有 DOM 节点不动，仅将前序页插入其前、后续页追加其后
         const curCells = pageMap.get(curPage) || [];
@@ -839,7 +1241,8 @@
         const afterFrag = document.createDocumentFragment();
         let addedCount = 0;
 
-        for (const p of Array.from(pageMap.keys()).sort((a, b) => a - b)) {
+        const mergedPageNums = Array.from(pageMap.keys()).sort((a, b) => a - b);
+        for (const p of mergedPageNums) {
             if (p === curPage) continue;
             const targetFrag = p < curPage ? beforeFrag : afterFrag;
             for (const rawCell of pageMap.get(p)) {
@@ -852,7 +1255,7 @@
                 addedCount += 1;
             }
         }
-        if (!addedCount) return { mergedPages: 1, totalPages };
+        if (!addedCount) return { mergedPages: 1, totalPages, failedPages };
 
         const firstCurCell = curCells[0] || null;
         if (beforeFrag.childNodes.length && firstCurCell && firstCurCell.parentElement === replyBox) {
@@ -866,9 +1269,11 @@
             else replyBox.appendChild(afterFrag);
         }
 
-        // 全部页已合并时移除原分页条（同时避免 AutoPager 误触发二次翻页）
+        // 全部页无缺失合并时才移除原分页条（避免 AutoPager 误触发二次翻页）
         const totalReplyCount = seenIds.size;
-        const allMerged = pageMap.size >= totalPages;
+        const allMerged = pageMap.size >= totalPages && failedPages.length === 0;
+        const minPage = mergedPageNums[0];
+        const maxPage = mergedPageNums[mergedPageNums.length - 1];
         if (allMerged) {
             for (const pc of pagerCells) pc.remove();
             const note = document.createElement("div");
@@ -878,12 +1283,69 @@
         } else {
             const note = document.createElement("div");
             note.className = "xc-v2-merge-note";
-            note.textContent = `已自动合并前 ${pageMap.size} 页（共 ${totalPages} 页，更多回复请点击下方分页）`;
+            note.textContent = failedPages.length
+                ? `已合并 ${pageMap.size}/${totalPages} 页（第 ${failedPages.sort((a, b) => a - b).join(", ")} 页加载失败，请通过下方分页查看）`
+                : `已自动合并第 ${minPage}–${maxPage} 页（共 ${totalPages} 页，更多回复请点击下方分页）`;
             if (anchor) replyBox.insertBefore(note, anchor);
             else replyBox.appendChild(note);
         }
 
-        return { mergedPages: pageMap.size, totalPages };
+        return { mergedPages: pageMap.size, totalPages, failedPages };
+    }
+
+    function observeDynamicReplies(replyBox, opName, officialMode, threadState, officialParents) {
+        const container = document.getElementById("Main");
+        if (!container || typeof MutationObserver !== "function") return;
+
+        let isMutating = false;
+        let timer = null;
+
+        const processAdded = () => {
+            if (isMutating) return;
+            isMutating = true;
+            try {
+                const candidates = Array.from(container.querySelectorAll('.box .cell[id^="r_"]'));
+                const freshCells = [];
+                for (const cell of candidates) {
+                    if (!cell.dataset.xcV2Enhanced) {
+                        enhanceReplyCell(cell, opName);
+                        freshCells.push(cell);
+                    }
+                }
+                if (config.threadMode === "flat" || officialMode === "external") return;
+
+                if (officialMode === "tree" && replyBox && freshCells.length) {
+                    extractOfficialParents(freshCells, officialParents);
+                    const allCells = Array.from(container.querySelectorAll('.box .cell[id^="r_"]'));
+                    rebuildOfficialTreeReplies(replyBox, allCells, officialParents, true);
+                    return;
+                }
+                if (officialMode === "lanes" && freshCells.length) {
+                    const allCells = Array.from(container.querySelectorAll('.box .cell[id^="r_"]'));
+                    patchOfficialLanesReplies(allCells);
+                    return;
+                }
+                if (officialMode === "none") {
+                    const freshForTree = candidates.filter(
+                        c => !threadState.nodeByCell.has(c) && !c.closest(".xc-v2-nested")
+                    );
+                    if (freshForTree.length) {
+                        buildNestedReplies(freshForTree, threadState);
+                    }
+                }
+            } finally {
+                isMutating = false;
+            }
+        };
+
+        const observer = new MutationObserver((mutations) => {
+            if (isMutating) return;
+            const hasNewNodes = mutations.some(m => m.addedNodes && m.addedNodes.length > 0);
+            if (!hasNewNodes) return;
+            clearTimeout(timer);
+            timer = setTimeout(processAdded, 150);
+        });
+        observer.observe(container, { childList: true, subtree: true });
     }
 
     async function enhanceTopicPage() {
@@ -908,16 +1370,40 @@
             attachBase64Decoder(topicBody);
         }
 
-        await mergeOtherTopicPages(replyBox, opName);
+        const officialMode = detectOfficialThreadMode(replyBox);
+        const officialParents = new Map();
+        if (officialMode === "tree" && replyBox) {
+            extractOfficialParents(
+                Array.from(replyBox.querySelectorAll(':scope > .cell[id^="r_"]')),
+                officialParents
+            );
+        }
+
+        let mergeInfo = { mergedPages: 1, totalPages: 1, failedPages: [] };
+        if (officialMode !== "external" && config.threadMode !== "flat") {
+            mergeInfo = await mergeOtherTopicPages(
+                replyBox,
+                opName,
+                officialMode === "tree" ? officialParents : null
+            );
+        }
 
         const allReplies = replyBox
             ? Array.from(replyBox.querySelectorAll(':scope > .cell[id^="r_"]'))
             : Array.from(document.querySelectorAll('#Main .box .cell[id^="r_"]'));
-        const officialDetected = hasOfficialThreadedReplies();
-        // 只要检测到官方楼中楼就绝不二次包裹，避免破坏官方 .reply-threads-d > .cell 的定位上下文与树状连线
-        if (!officialDetected && config.threadMode !== "flat") {
-            buildNestedReplies(allReplies);
+        const threadState = createThreadState();
+
+        if (config.threadMode !== "flat") {
+            if (officialMode === "none") {
+                buildNestedReplies(allReplies, threadState);
+            } else if (officialMode === "tree" && replyBox) {
+                rebuildOfficialTreeReplies(replyBox, allReplies, officialParents, mergeInfo.mergedPages > 1);
+            } else if (officialMode === "lanes") {
+                patchOfficialLanesReplies(allReplies);
+            }
         }
+
+        observeDynamicReplies(replyBox, opName, officialMode, threadState, officialParents);
     }
 
     function enhanceTopicList() {

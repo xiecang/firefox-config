@@ -1,10 +1,11 @@
 // ==UserScript==
 // @name           DragAndGo.uc.js
-// @version        2026.12.14.4
+// @version        2026.12.17.1
 // @author         Dumby, Ryan, xiecang
 // @include        main
 // @compatibility  Firefox 162
 // @description    轻量跨平台超级拖拽（起点→终点向量方向，支持上下左右与斜向扩展、站点 Favicon 正向拖拽预览与无效动作说明；兼容 macOS + Windows）
+// @note           2026-12-17 修复快速轻拖与跨源 iframe 静默失效（补齐 dragenter 与 system-group 监听、统一屏幕坐标系避免 Bug 505521 坐标混用、修正页面残留选区误劫持链接、补全 URI 回退与容器 principal）
 // @note           2026-12-14 参照 GlitterDrag 极简向量模型重构：移除折线状态机与重复分类代码，保留核心能力 + 链接↙历史快照，新增无效动作提示
 // ==/UserScript==
 
@@ -170,6 +171,16 @@
                 .trim();
         }
 
+        function isSelectionInside(sel, node) {
+            if (!sel || sel.isCollapsed || !sel.rangeCount || !node) return false;
+            try {
+                const range = sel.getRangeAt(0);
+                return Boolean(node.contains?.(range.commonAncestorContainer));
+            } catch {
+                return false;
+            }
+        }
+
         function resolveDragPayload(event) {
             const target = event.composedTarget || event.originalTarget || event.target;
             const el = target && target.nodeType === 1 ? target : target?.parentElement;
@@ -179,12 +190,13 @@
             const imgEl = el?.closest?.("img[src]") || null;
             const linkEl = el?.closest?.("a[href]") || null;
             const win = el?.ownerDocument?.defaultView || content;
-            const selected = (win?.getSelection?.()?.toString() || "").trim();
+            const sel = win?.getSelection?.() || null;
+            const selected = (sel?.toString?.() || "").trim();
 
             if (linkEl && linkEl.href && !/^javascript:/i.test(linkEl.href)) {
                 const linkText = extractCleanLinkTitle(linkEl);
                 const fullText = (linkEl.innerText || linkEl.textContent || "").trim();
-                if (selected && fullText && selected.length < fullText.length && fullText.includes(selected)) {
+                if (selected && fullText && selected.length < fullText.length && isSelectionInside(sel, linkEl)) {
                     return { type: "text", value: selected, linkText: "" };
                 }
                 if (imgEl && accel) {
@@ -197,6 +209,31 @@
             if (imgEl) {
                 const src = imgEl.currentSrc || imgEl.src;
                 if (src) return { type: "image", value: src, linkText: "" };
+            }
+
+            if (!selected) {
+                const dt = event.dataTransfer;
+                const mozUrl = (dt?.getData("text/x-moz-url") || "").trim();
+                if (mozUrl) {
+                    const [rawUrl, rawTitle] = mozUrl.split(/\\r?\\n/);
+                    const cleanUrl = (rawUrl || "").trim();
+                    if (/^(?:https?|ftp):\\/\\//i.test(cleanUrl)) {
+                        if (IMAGE_LINK_RE.test(cleanUrl)) {
+                            return { type: "image", value: cleanUrl, linkText: "" };
+                        }
+                        return { type: "link", value: cleanUrl, linkText: (rawTitle || "").trim() || cleanUrl };
+                    }
+                }
+                const uriList = (dt?.getData("text/uri-list") || "")
+                    .split(/\\r?\\n/)
+                    .map(s => s.trim())
+                    .find(s => s && !s.startsWith("#"));
+                if (uriList && /^(?:https?|ftp):\\/\\//i.test(uriList)) {
+                    if (IMAGE_LINK_RE.test(uriList)) {
+                        return { type: "image", value: uriList, linkText: "" };
+                    }
+                    return { type: "link", value: uriList, linkText: uriList };
+                }
             }
 
             const text = selected || (event.dataTransfer?.getData("text/plain") || "").trim();
@@ -232,10 +269,34 @@
             return { dir: diagonal || cardinal, cardinal, dist, tooShort: false };
         }
 
-        function eventCoords(event) {
-            return (event.clientX || event.clientY)
-                ? { x: event.clientX, y: event.clientY }
-                : { x: event.screenX, y: event.screenY };
+        // Keep start/move/drop/end in one consistent coordinate space so Firefox dragend clientX=0 (Bug 505521) never mixes screen and client coords
+        function pickCoordSpace(event) {
+            return (event.screenX || event.screenY) ? "screen" : "client";
+        }
+
+        function readCoords(event, space) {
+            if (space === "screen") {
+                return (event.screenX || event.screenY) ? { x: event.screenX, y: event.screenY } : null;
+            }
+            return (event.clientX || event.clientY) ? { x: event.clientX, y: event.clientY } : null;
+        }
+
+        function isInsideContentViewport(event, state) {
+            const w = Number(content?.innerWidth) || 0;
+            const h = Number(content?.innerHeight) || 0;
+            if ((event.screenX || event.screenY) && w > 0 && h > 0) {
+                const wx = Number(content?.mozInnerScreenX);
+                const wy = Number(content?.mozInnerScreenY);
+                if (Number.isFinite(wx) && Number.isFinite(wy)) {
+                    return event.screenX >= wx && event.screenY >= wy &&
+                        event.screenX <= wx + w && event.screenY <= wy + h;
+                }
+            }
+            if (state.leftDocument) return false;
+            const cx = (event.clientX || event.clientY) ? event.clientX : state.lastClientX;
+            const cy = (event.clientX || event.clientY) ? event.clientY : state.lastClientY;
+            if (cx === null || cy === null) return true;
+            return cx >= 0 && cy >= 0 && (!w || cx <= w) && (!h || cy <= h);
         }
 
         function pickAllowedDropEffect(dt) {
@@ -425,14 +486,19 @@
 
             let pageHost = "";
             try { pageHost = content.location?.host || ""; } catch {}
-            const pos = eventCoords(event);
+            const coordSpace = pickCoordSpace(event);
+            const pos = readCoords(event, coordSpace) || { x: 0, y: 0 };
+            const hasClient = Boolean(event.clientX || event.clientY);
             dragState = {
                 ...payload,
                 pageHost,
+                coordSpace,
                 startX: pos.x,
                 startY: pos.y,
                 lastX: pos.x,
                 lastY: pos.y,
+                lastClientX: hasClient ? event.clientX : null,
+                lastClientY: hasClient ? event.clientY : null,
                 lastShift: Boolean(event.shiftKey),
                 lastCtrl: Boolean(event.ctrlKey),
                 lastMeta: Boolean(event.metaKey),
@@ -443,13 +509,9 @@
             };
         }, { mozSystemGroup: true });
 
-        addEventListener("dragleave", (event) => {
-            if (!dragState || event.relatedTarget) return;
-            dragState.leftDocument = true;
-            sendAsyncMessage(MSG_CANCEL, {});
-        }, true);
+        const SYS_CAPTURE = { capture: true, mozSystemGroup: true };
 
-        addEventListener("dragover", (event) => {
+        function handleDragTarget(event, emitState) {
             if (!dragState) return;
             dragState.leftDocument = false;
             const target = event.composedTarget || event.originalTarget || event.target;
@@ -462,15 +524,23 @@
             }
             dragState.overEditable = false;
             event.preventDefault();
+            event.stopPropagation();
             try { event.dataTransfer.dropEffect = pickAllowedDropEffect(event.dataTransfer); } catch {}
 
-            const pos = eventCoords(event);
-            dragState.lastX = pos.x;
-            dragState.lastY = pos.y;
+            const pos = readCoords(event, dragState.coordSpace);
+            if (pos) {
+                dragState.lastX = pos.x;
+                dragState.lastY = pos.y;
+            }
+            if (event.clientX || event.clientY) {
+                dragState.lastClientX = event.clientX;
+                dragState.lastClientY = event.clientY;
+            }
             dragState.lastShift = Boolean(event.shiftKey);
             dragState.lastCtrl = Boolean(event.ctrlKey);
             dragState.lastMeta = Boolean(event.metaKey);
 
+            if (!emitState || !pos) return;
             const vec = calcDirection(pos.x - dragState.startX, pos.y - dragState.startY);
             if (!vec.tooShort) dragState.hadActiveDir = true;
             if (!vec.tooShort || dragState.hadActiveDir) {
@@ -484,7 +554,26 @@
                     metaKey: dragState.lastMeta
                 });
             }
-        }, true);
+        }
+
+        addEventListener("dragenter", (event) => handleDragTarget(event, false), SYS_CAPTURE);
+        addEventListener("dragover", (event) => handleDragTarget(event, true), SYS_CAPTURE);
+
+        addEventListener("dragleave", (event) => {
+            if (!dragState || event.relatedTarget) return;
+            const cx = event.clientX;
+            const cy = event.clientY;
+            const w = Number(content?.innerWidth) || 0;
+            const h = Number(content?.innerHeight) || 0;
+            // Crossing into an OOP ad iframe fires dragleave with relatedTarget=null while still well inside the viewport
+            const leftViewport = (cx === 0 && cy === 0)
+                ? !isInsideContentViewport(event, { ...dragState, leftDocument: false })
+                : (cx <= 0 || cy <= 0 || (w > 0 && cx >= w) || (h > 0 && cy >= h));
+            if (leftViewport) {
+                dragState.leftDocument = true;
+                sendAsyncMessage(MSG_CANCEL, {});
+            }
+        }, SYS_CAPTURE);
 
         addEventListener("drop", (event) => {
             if (!dragState) return;
@@ -494,29 +583,23 @@
                 clearDrag(true);
                 return;
             }
-            const pos = eventCoords(event);
+            const pos = readCoords(event, state.coordSpace) || { x: state.lastX, y: state.lastY };
             const vec = calcDirection(pos.x - state.startX, pos.y - state.startY);
             event.preventDefault();
             event.stopImmediatePropagation();
             dispatchExec(state, vec, event);
             dragState = null;
-        }, true);
+        }, SYS_CAPTURE);
 
         addEventListener("dragend", (event) => {
             const state = dragState;
             if (!state) return;
             const cancelled = Boolean(event.dataTransfer?.mozUserCancelled);
-            const pos = eventCoords(event);
-            const endX = (pos.x || pos.y) ? pos.x : state.lastX;
-            const endY = (pos.x || pos.y) ? pos.y : state.lastY;
-            const insideViewport =
-                !state.leftDocument &&
-                endX >= 0 && endY >= 0 &&
-                endX <= (content?.innerWidth || 99999) &&
-                endY <= (content?.innerHeight || 99999);
+            const pos = readCoords(event, state.coordSpace) || { x: state.lastX, y: state.lastY };
+            const insideViewport = isInsideContentViewport(event, state);
 
             if (!state.handled && !state.overEditable && !cancelled && insideViewport) {
-                const vec = calcDirection(endX - state.startX, endY - state.startY);
+                const vec = calcDirection(pos.x - state.startX, pos.y - state.startY);
                 if (!vec.tooShort) {
                     dispatchExec(state, vec, {
                         shiftKey: event.shiftKey || state.lastShift,
@@ -528,7 +611,7 @@
                 }
             }
             clearDrag(!state.handled);
-        }, true);
+        }, SYS_CAPTURE);
     })();`;
 
     const TOOLTIP_CSS = `
@@ -570,7 +653,7 @@
         return Services.search;
     }
 
-    async function searchText(term, where) {
+    async function searchText(term, where, extra = {}) {
         const query = String(term || "").trim();
         if (!query) return;
         let url = `https://www.google.com/search?q=${encodeURIComponent(query)}`;
@@ -589,17 +672,22 @@
                 postData = submission.postData || null;
             }
         } catch {}
-        openTargetUrl(url, where, { postData });
+        openTargetUrl(url, where, { ...extra, postData });
     }
 
     function openTargetUrl(url, where = "tab", extra = {}) {
         if (!url || !/^(?:https?|ftp):\/\//i.test(url)) return null;
-        const nullPrincipal = Services.scriptSecurityManager.createNullPrincipal({});
+        const { postData = null, sourceBrowser = null } = extra;
+        const browser = sourceBrowser || window.gBrowser?.selectedBrowser;
         const isPrivate = typeof PrivateBrowsingUtils !== "undefined"
             ? PrivateBrowsingUtils.isWindowPrivate(window)
             : false;
-        const userContextAttr = window.gBrowser?.selectedBrowser?.getAttribute?.("usercontextid");
-        const userContextId = userContextAttr ? Number(userContextAttr) : 0;
+        const userContextAttr = browser?.getAttribute?.("usercontextid");
+        const parsedUci = Number(userContextAttr);
+        const userContextId = Number.isInteger(parsedUci) && parsedUci > 0 ? parsedUci : 0;
+        const nullPrincipal = Services.scriptSecurityManager.createNullPrincipal(
+            userContextId ? { userContextId } : {}
+        );
 
         if (where === "current") {
             window.openLinkIn(url, "current", {
@@ -607,7 +695,7 @@
                 originPrincipal: nullPrincipal,
                 triggeringPrincipal: nullPrincipal,
                 isContentWindowPrivate: isPrivate,
-                ...extra
+                postData
             });
             return window.gBrowser?.selectedTab || null;
         }
@@ -618,8 +706,8 @@
             relatedToCurrent: true,
             originPrincipal: nullPrincipal,
             triggeringPrincipal: nullPrincipal,
-            userContextId: Number.isInteger(userContextId) ? userContextId : 0,
-            postData: extra.postData || null
+            userContextId,
+            postData
         });
         if (!inBackground && tab) window.gBrowser.selectedTab = tab;
         return tab;
@@ -685,7 +773,7 @@
             if (tooltipEl) tooltipEl.dataset.visible = "false";
         }
 
-        async function executePayload(data) {
+        async function executePayload(data, sourceBrowser = null) {
             if (!data || !data.type) return false;
             const zh = isZh();
             if (data.tooShort || !data.dir) {
@@ -704,9 +792,10 @@
             }
 
             hideTooltip();
+            const openExtra = sourceBrowser ? { sourceBrowser } : {};
             switch (rule.action) {
                 case "open":
-                    openTargetUrl(data.value, rule.where);
+                    openTargetUrl(data.value, rule.where, openExtra);
                     break;
                 case "copy":
                     copyToClipboard(data.value);
@@ -717,14 +806,14 @@
                     showTooltip(zh ? "已复制 Markdown 链接" : "Copied Markdown link", { autoHide: true });
                     break;
                 case "search":
-                    await searchText(data.value, rule.where);
+                    await searchText(data.value, rule.where, openExtra);
                     break;
                 case "siteSearch": {
                     let host = data.pageHost || "";
                     if (!host) {
-                        try { host = window.gBrowser.currentURI?.host || ""; } catch {}
+                        try { host = (sourceBrowser?.currentURI || window.gBrowser.currentURI)?.host || ""; } catch {}
                     }
-                    await searchText(host ? `site:${host} ${data.value}` : data.value, rule.where);
+                    await searchText(host ? `site:${host} ${data.value}` : data.value, rule.where, openExtra);
                     break;
                 }
                 case "saveUrl":
@@ -732,7 +821,7 @@
                     break;
                 case "archive":
                     if (/^https?:\/\//i.test(data.value)) {
-                        openTargetUrl(`https://web.archive.org/web/*/${data.value}`, "tab");
+                        openTargetUrl(`https://web.archive.org/web/*/${data.value}`, "tab", openExtra);
                     }
                     break;
             }
@@ -759,20 +848,18 @@
 
         const onExec = async (msg) => {
             try {
-                await executePayload(msg?.data);
+                await executePayload(msg?.data, msg?.target || null);
             } catch (err) {
                 console.error("[DragAndGo] action failed:", err);
                 showTooltip(isZh() ? "拖拽动作执行失败" : "Drag action failed", { error: true, autoHide: true });
             }
         };
 
+        const frameScriptUrl = `data:application/javascript;charset=utf-8,${encodeURIComponent(FRAME_SCRIPT)}`;
         mm.addMessageListener(MSG_STATE, onState);
         mm.addMessageListener(MSG_CANCEL, onCancel);
         mm.addMessageListener(MSG_EXEC, onExec);
-        mm.loadFrameScript(
-            `data:application/javascript;charset=utf-8,${encodeURIComponent(FRAME_SCRIPT)}`,
-            true
-        );
+        mm.loadFrameScript(frameScriptUrl, true);
 
         const api = {
             executePayload,
@@ -780,6 +867,7 @@
                 try { mm.removeMessageListener(MSG_STATE, onState); } catch {}
                 try { mm.removeMessageListener(MSG_CANCEL, onCancel); } catch {}
                 try { mm.removeMessageListener(MSG_EXEC, onExec); } catch {}
+                try { mm.removeDelayedFrameScript?.(frameScriptUrl); } catch {}
                 window.clearTimeout(hideTimer);
                 tooltipEl?.remove();
                 styleEl?.remove();

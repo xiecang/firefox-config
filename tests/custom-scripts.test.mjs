@@ -723,6 +723,327 @@ test("v2ex-lite.user.js decodes padded, unpadded, CJK-punctuated, and subtle Bas
   assert.deepEqual(decodedOf(r7), []);
 });
 
+test("v2ex-lite.user.js nests self-replies, plain/case-insensitive @, N楼, data-parent-id, and grafts orphans into official .reply-threads-d/.reply-threads-f", async () => {
+  const USERSCRIPTS_DIR = path.resolve(__dirname, "..", "userscripts");
+  const src = fs.readFileSync(path.join(USERSCRIPTS_DIR, "v2ex-lite.user.js"), "utf8");
+
+  class DomEl {
+    constructor(tag, { id = "", className = "", text = "", attrs = {}, dataset = {} } = {}) {
+      this.tagName = tag.toUpperCase();
+      this.id = id;
+      this.className = className;
+      this.dataset = { ...dataset };
+      this.style = {
+        props: {},
+        setProperty(k, v) { this.props[k] = String(v); }
+      };
+      this.attrs = new Map(Object.entries(attrs));
+      this.children = [];
+      this.textNodes = [];
+      this.parentElement = null;
+      this.classList = {
+        add: (...cls) => {
+          const cur = new Set(this.className.split(/\s+/).filter(Boolean));
+          for (const c of cls) cur.add(c);
+          this.className = Array.from(cur).join(" ");
+        },
+        remove: (...cls) => {
+          const cur = new Set(this.className.split(/\s+/).filter(Boolean));
+          for (const c of cls) cur.delete(c);
+          this.className = Array.from(cur).join(" ");
+        },
+        contains: (c) => this.className.split(/\s+/).includes(c)
+      };
+      if (text) this.addText(text);
+    }
+    get firstChild() { return this.children[0] || null; }
+    addText(val) {
+      const tn = { nodeType: 3, nodeValue: val, parentElement: this };
+      this.textNodes.push(tn);
+      return tn;
+    }
+    appendChild(child) {
+      if (child.tagName === "#FRAGMENT") {
+        for (const sub of [...child.children]) this.appendChild(sub);
+        return child;
+      }
+      if (child.parentElement) {
+        child.parentElement.children = child.parentElement.children.filter(c => c !== child);
+      }
+      child.parentElement = this;
+      this.children.push(child);
+      return child;
+    }
+    insertBefore(child, ref) {
+      if (!ref) return this.appendChild(child);
+      if (child.tagName === "#FRAGMENT") {
+        for (const sub of [...child.children]) this.insertBefore(sub, ref);
+        return child;
+      }
+      if (child.parentElement) {
+        child.parentElement.children = child.parentElement.children.filter(c => c !== child);
+      }
+      const idx = this.children.indexOf(ref);
+      child.parentElement = this;
+      if (idx < 0) this.children.push(child);
+      else this.children.splice(idx, 0, child);
+      return child;
+    }
+    contains(node) {
+      if (!node) return false;
+      let cur = node;
+      while (cur) {
+        if (cur === this) return true;
+        cur = cur.parentElement;
+      }
+      return false;
+    }
+    after() {}
+    remove() {
+      if (this.parentElement) {
+        this.parentElement.children = this.parentElement.children.filter(c => c !== this);
+        this.parentElement = null;
+      }
+    }
+    setAttribute(k, v) { this.attrs.set(k, String(v)); }
+    getAttribute(k) { return this.attrs.get(k) ?? null; }
+    addEventListener() {}
+    get textContent() {
+      return this.textNodes.map(n => n.nodeValue).join("") + this.children.map(c => c.textContent).join("");
+    }
+    set textContent(v) {
+      this.children = [];
+      this.textNodes = v ? [{ nodeType: 3, nodeValue: String(v), parentElement: this }] : [];
+    }
+    matches(sel) {
+      return sel.split(",").some(raw => {
+        const s = raw.trim();
+        if (s === "a") return this.tagName === "A";
+        if (s === "code") return this.tagName === "CODE";
+        if (s === "pre") return this.tagName === "PRE";
+        if (s === 'a[href^="/member/"]') return this.tagName === "A" && String(this.getAttribute("href") || "").startsWith("/member/");
+        if (s === "strong a.dark") return this.tagName === "A" && this.classList.contains("dark") && this.parentElement?.tagName === "STRONG";
+        if (s === 'strong a[href^="/member/"]') return this.matches('a[href^="/member/"]') && this.parentElement?.tagName === "STRONG";
+        if (s === "span.no") return this.tagName === "SPAN" && this.classList.contains("no");
+        if (s === ".cell[id^=\"r_\"]") return this.classList.contains("cell") && this.id.startsWith("r_");
+        if (s === ".cell[data-depth]") return this.classList.contains("cell") && this.attrs.has("data-depth");
+        if (s.startsWith(".")) return this.classList.contains(s.slice(1));
+        return false;
+      });
+    }
+    closest(sel) {
+      let cur = this;
+      while (cur) {
+        if (cur.matches(sel)) return cur;
+        cur = cur.parentElement;
+      }
+      return null;
+    }
+    querySelectorAll(sel) {
+      if (sel === ':scope > .cell[id^="r_"]') {
+        return this.children.filter(c => c.classList.contains("cell") && c.id.startsWith("r_"));
+      }
+      if (sel === ":scope > table") {
+        return this.children.filter(c => c.tagName === "TABLE");
+      }
+      const out = [];
+      const walk = (el) => {
+        for (const c of el.children) {
+          if (sel === '.cell[id^="r_"] .cell[id^="r_"]') {
+            if (c.classList.contains("cell") && c.id.startsWith("r_") && c.parentElement?.closest?.('.cell[id^="r_"]')) {
+              out.push(c);
+            }
+          } else if (sel.split(",").some(part => {
+            const p = part.trim();
+            if (p === "img") return c.tagName === "IMG";
+            return c.matches(p);
+          })) {
+            out.push(c);
+          }
+          walk(c);
+        }
+      };
+      walk(this);
+      return out;
+    }
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  }
+
+  function runTopic({ boxClass = "box reply-threads reply-threads-off", repliesSpec = [], hasPager = false } = {}) {
+    const head = new DomEl("head");
+    const body = new DomEl("body");
+    const replyBox = new DomEl("div", { className: boxClass });
+    body.appendChild(replyBox);
+
+    if (hasPager) {
+      const pager = new DomEl("div", { className: "cell ps_container" });
+      pager.appendChild(new DomEl("a", { className: "page_current", text: "1" }));
+      pager.appendChild(new DomEl("a", { className: "page_normal", text: "2" }));
+      replyBox.appendChild(pager);
+    }
+
+    const cellsByFloor = new Map();
+    for (const r of repliesSpec) {
+      const cell = new DomEl("div", {
+        id: `r_${r.replyId || r.floor}`,
+        className: "cell",
+        attrs: r.attrs || {},
+        dataset: { replyId: String(r.replyId || r.floor), ...(r.parentId ? { parentId: String(r.parentId) } : {}) }
+      });
+      const strong = new DomEl("strong");
+      strong.appendChild(new DomEl("a", { className: "dark", text: r.author, attrs: { href: `/member/${r.author}` } }));
+      cell.appendChild(strong);
+      cell.appendChild(new DomEl("span", { className: "no", text: String(r.floor) }));
+      const content = new DomEl("div", { className: "reply_content" });
+      r.build(content, DomEl);
+      cell.appendChild(content);
+      replyBox.appendChild(cell);
+      cellsByFloor.set(r.floor, cell);
+    }
+
+    const fetched = [];
+    let drawLinesCalls = 0;
+    const doc = {
+      head,
+      body,
+      getElementById: (id) => (id === "topic-replies" ? body : null),
+      createElement: (tag) => new DomEl(tag),
+      createDocumentFragment: () => new DomEl("#fragment"),
+      addEventListener: () => {},
+      querySelector: (sel) => {
+        if (sel === "#topic-replies .box") return replyBox;
+        return body.querySelector(sel);
+      },
+      querySelectorAll: (sel) => {
+        if (sel === '#Main .box .cell[id^="r_"]') return Array.from(cellsByFloor.values());
+        return body.querySelectorAll(sel);
+      },
+      createTreeWalker: (root) => {
+        const list = [];
+        const collect = (el) => {
+          for (const tn of el.textNodes) list.push(tn);
+          for (const c of el.children) collect(c);
+        };
+        collect(root);
+        let idx = 0;
+        return { nextNode: () => list[idx++] || null };
+      }
+    };
+
+    const storage = new Map();
+    const winObj = {
+      drawReplyLines: () => { drawLinesCalls += 1; }
+    };
+    const ctx = vm.createContext({
+      document: doc,
+      window: winObj,
+      location: { pathname: "/t/1265335", reload: () => {} },
+      localStorage: {
+        getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+        setItem: (k, v) => storage.set(k, String(v))
+      },
+      NodeFilter: { SHOW_TEXT: 4 },
+      atob,
+      TextDecoder,
+      Uint8Array,
+      CSS: { escape: (s) => s },
+      console,
+      setTimeout,
+      clearTimeout,
+      fetch: async (url) => {
+        fetched.push(url);
+        return { ok: false, text: async () => "" };
+      }
+    });
+
+    vm.runInNewContext(src, ctx, { filename: "v2ex-lite.user.js" });
+    return { replyBox, cellsByFloor, fetched, getDrawLinesCalls: () => drawLinesCalls };
+  }
+
+  // 1. Flat mode: self-reply, case-insensitive @, plain @ after CJK punctuation, N楼, #N mismatch preference, PR #N ignore
+    const flatRes = runTopic({
+    repliesSpec: [
+      { floor: 1, author: "Alice", build: (c) => c.addText("原帖首发回复") },
+      { floor: 2, author: "Bob", build: (c) => c.addText("另一个独立观点") },
+      { floor: 3, author: "Alice", build: (c, E) => { c.addText("@"); c.appendChild(new E("a", { text: "Alice", attrs: { href: "/member/Alice" } })); c.addText(" 补充一句"); } },
+      { floor: 4, author: "Carol", build: (c, E) => { c.addText("@"); c.appendChild(new E("a", { text: "bob", attrs: { href: "/member/bob" } })); c.addText(" 同意"); } },
+      { floor: 5, author: "Dave", build: (c) => c.addText("前面说的不错，@Carol 我也遇到过，联系 foo@Bob.com") },
+      { floor: 6, author: "Eve", build: (c) => c.addText("同 1 楼，确实如此") },
+      { floor: 7, author: "Frank", build: (c, E) => { c.addText("@"); c.appendChild(new E("a", { text: "Bob", attrs: { href: "/member/Bob" } })); c.addText(" 看看 #1 这个现象"); } },
+      { floor: 8, author: "Grace", build: (c) => c.addText("独立回复，参考 PR #1 即可") },
+      { floor: 9, author: "Heidi", build: (c, E) => { c.addText("@"); c.appendChild(new E("a", { text: "Alice", attrs: { href: "/member/Alice" } })); c.addText(" #1F 精准回复一楼"); } }
+    ]
+  });
+  await new Promise(r => setTimeout(r, 10));
+
+  const parentFloorOf = (res, floor) => {
+    const cell = res.cellsByFloor.get(floor);
+    const wrap = cell.parentElement;
+    if (!wrap?.classList?.contains("xc-v2-nested")) return 0;
+    return Number(wrap.parentElement.querySelector("span.no")?.textContent || 0);
+  };
+
+  assert.equal(parentFloorOf(flatRes, 3), 1, "self-reply @Alice attaches to Alice's prior floor");
+  assert.equal(parentFloorOf(flatRes, 4), 2, "case-insensitive @bob attaches to Bob");
+  assert.equal(parentFloorOf(flatRes, 5), 4, "unlinked plain ，@Carol attaches to Carol");
+  assert.equal(parentFloorOf(flatRes, 6), 1, "Chinese '同 1 楼' attaches to floor 1");
+  assert.equal(parentFloorOf(flatRes, 7), 2, "@Bob with unrelated #1 prefers Bob instead of hijacking to Alice #1");
+  assert.equal(parentFloorOf(flatRes, 8), 0, "PR #1 does not falsely attach to floor 1");
+  assert.equal(parentFloorOf(flatRes, 9), 1, "@Alice #1F attaches to exact floor 1 instead of Alice's latest #3");
+
+  // 2. Official style-b (flat quote chips with data-parent-id) still nests cleanly
+  const styleBRes = runTopic({
+    boxClass: "box reply-threads reply-threads-b",
+    repliesSpec: [
+      { floor: 1, replyId: 1001, author: "Alice", build: (c) => c.addText("首评") },
+      { floor: 2, replyId: 1002, parentId: 1001, author: "Bob", build: (c) => c.addText("无 @ 但带 data-parent-id") }
+    ]
+  });
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(parentFloorOf(styleBRes, 2), 1);
+
+  // 3. Official style-d (.reply-threads-d): grafts orphan data-depth="0" replies (e.g. t/1265335 #38 -> #33) into native tree without .xc-v2-nested double-wrapping
+  const styleDRes = runTopic({
+    boxClass: "box reply-threads reply-threads-d",
+    repliesSpec: [
+      { floor: 33, replyId: 18396242, author: "Inn0Vat10n", attrs: { "data-depth": "0" }, build: (c) => c.addText("据说沙丘 3 评分最差") },
+      { floor: 35, replyId: 18396248, author: "caoliu", attrs: { "data-depth": "0" }, build: (c) => c.addText("我觉得还行") },
+      { floor: 36, replyId: 18396288, author: "Bologna", attrs: { "data-depth": "1" }, build: (c) => c.addText("官方已嵌套回复 35") },
+      { floor: 38, replyId: 18396340, author: "Bologna", attrs: { "data-depth": "0" }, build: (c, E) => { c.addText("@"); c.appendChild(new E("a", { text: "Inn0Vat10n", attrs: { href: "/member/Inn0Vat10n" } })); c.addText(" #33 应该比复联质感强一些"); } },
+      { floor: 46, replyId: 18396490, author: "other", attrs: { "data-depth": "0" }, build: (c, E) => { c.addText("@"); c.appendChild(new E("a", { text: "Inn0Vat10n", attrs: { href: "/member/Inn0Vat10n" } })); c.addText(" 同感"); } }
+    ]
+  });
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(styleDRes.replyBox.querySelectorAll(".xc-v2-nested").length, 0, "official .reply-threads-d must never use .xc-v2-nested wrappers");
+  const orderedFloors = styleDRes.replyBox.querySelectorAll(':scope > .cell[id^="r_"]').map(c => ({
+    floor: Number(c.querySelector("span.no")?.textContent || 0),
+    depth: Number(c.dataset.depth),
+    hasToggle: Boolean(c.querySelector(".reply-toggle")),
+    joinFor: c.querySelector(".reply-tree-join")?.dataset?.for || "",
+    linesFor: c.querySelectorAll(".reply-tree-line").map(l => l.dataset.for),
+    more: c.querySelector(".reply-tree-more")?.textContent || ""
+  }));
+  assert.deepEqual(orderedFloors, [
+    { floor: 33, depth: 0, hasToggle: true, joinFor: "", linesFor: [], more: "2 replies" },
+    { floor: 38, depth: 1, hasToggle: false, joinFor: "18396242", linesFor: ["18396242"], more: "" },
+    { floor: 46, depth: 1, hasToggle: false, joinFor: "18396242", linesFor: [], more: "" },
+    { floor: 35, depth: 0, hasToggle: true, joinFor: "", linesFor: [], more: "1 reply" },
+    { floor: 36, depth: 1, hasToggle: false, joinFor: "18396248", linesFor: [], more: "" }
+  ]);
+
+  // 4. Official style-f (.reply-threads-f): fills missing data-parent-id on orphan replies and triggers official drawReplyLines
+  const styleFRes = runTopic({
+    boxClass: "box reply-threads reply-threads-f",
+    repliesSpec: [
+      { floor: 33, replyId: 18396242, author: "Inn0Vat10n", build: (c) => c.addText("沙丘 3") },
+      { floor: 38, replyId: 18396340, author: "Bologna", build: (c, E) => { c.addText("@"); c.appendChild(new E("a", { text: "Inn0Vat10n", attrs: { href: "/member/Inn0Vat10n" } })); c.addText(" #33 质感强一些"); } }
+    ]
+  });
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(styleFRes.cellsByFloor.get(38).dataset.parentId, "18396242");
+  assert.equal(styleFRes.getDrawLinesCalls(), 1);
+});
+
 test("ported UC scripts (SaveAsPNG, DragAndGo, UrlBarProgress) pass runtime helpers and lifecycle cleanup", () => {
   // 1. SaveAsPNG filename sanitization (macOS + Windows)
   {
@@ -758,13 +1079,29 @@ test("ported UC scripts (SaveAsPNG, DragAndGo, UrlBarProgress) pass runtime help
     const h = createWindowHarness();
     const listeners = new Map();
     const loadedFrames = [];
+    const removedDelayedFrames = [];
+    const nullPrincipalCalls = [];
+    const addTabCalls = [];
     h.ctx.gBrowserInit = { delayedStartupFinished: true };
     h.ctx.Services.locale = { appLocaleAsBCP47: "zh-CN" };
-    h.ctx.window.gBrowser = h.ctx.gBrowser;
+    h.ctx.Services.scriptSecurityManager = {
+      createNullPrincipal: (attrs) => {
+        nullPrincipalCalls.push(attrs);
+        return { attrs };
+      }
+    };
+    h.ctx.window.gBrowser = {
+      ...h.ctx.gBrowser,
+      addTab: (url, opts) => {
+        addTabCalls.push({ url, opts });
+        return { url, opts };
+      }
+    };
     h.ctx.window.messageManager = {
       addMessageListener: (name, fn) => listeners.set(name, fn),
       removeMessageListener: (name) => listeners.delete(name),
-      loadFrameScript: (url) => loadedFrames.push(url)
+      loadFrameScript: (url) => loadedFrames.push(url),
+      removeDelayedFrameScript: (url) => removedDelayedFrames.push(url)
     };
 
     const src = fs.readFileSync(path.join(JS_DIR, "DragAndGo.uc.js"), "utf8");
@@ -830,8 +1167,167 @@ test("ported UC scripts (SaveAsPNG, DragAndGo, UrlBarProgress) pass runtime help
     assert.match(describeInvalidState("link", "R", { shiftKey: true }, "unbound", true, false), /⇧→.*未绑定/);
     assert.match(describeInvalidState("image", "U", { ctrlKey: true }, "unbound", true, true), /图片未绑定操作/);
 
+    // Container tab principal + sourceBrowser propagation
+    const containerBrowser = { getAttribute: (k) => (k === "usercontextid" ? "2" : null) };
+    h.ctx.window.UCDragAndGo.executePayload(
+      { type: "link", value: "https://www.v2ex.com/t/1265503#reply18", linkText: "V2EX", dir: "R", cardinal: "R" },
+      containerBrowser
+    );
+    assert.equal(nullPrincipalCalls.at(-1).userContextId, 2);
+    assert.equal(addTabCalls.at(-1).opts.userContextId, 2);
+
+    // Frame-script runtime state machine regressions: dragenter, Bug 505521 screen-coord dragend, OOP iframe dragleave, stale selection
+    {
+      const frameEvents = new Map();
+      const sent = [];
+      let currentSelection = null;
+      const otherNode = { nodeType: 1 };
+      const topicLink = {
+        nodeType: 1,
+        tagName: "A",
+        href: "https://www.v2ex.com/t/1265503#reply18",
+        innerText: "ChatGPT 怎么感觉没有我想象中的那么好？",
+        textContent: "ChatGPT 怎么感觉没有我想象中的那么好？",
+        getAttribute: () => null,
+        querySelector: () => null,
+        querySelectorAll: () => [],
+        contains: (n) => n === topicLink || n === innerTextNode,
+        closest: (sel) => (sel.includes("a[href]") ? topicLink : null),
+        ownerDocument: null
+      };
+      const innerTextNode = { nodeType: 3, parentElement: topicLink };
+      const frameWin = {
+        innerWidth: 1280,
+        innerHeight: 900,
+        mozInnerScreenX: 1200,
+        mozInnerScreenY: 400,
+        location: { host: "www.v2ex.com" },
+        getSelection: () => currentSelection
+      };
+      topicLink.ownerDocument = { defaultView: frameWin };
+      const frameCtx = vm.createContext({
+        content: frameWin,
+        URL,
+        console,
+        addEventListener: (type, fn, opts) => frameEvents.set(type, { fn, opts }),
+        sendAsyncMessage: (name, data) => sent.push({ name, data })
+      });
+      vm.runInNewContext(decodedFrameScript, frameCtx, { filename: "DragAndGo-frame.js" });
+
+      // All drag lifecycle listeners use mozSystemGroup
+      assert.equal(frameEvents.get("dragstart")?.opts?.mozSystemGroup, true);
+      for (const t of ["dragenter", "dragover", "dragleave", "drop", "dragend"]) {
+        assert.equal(frameEvents.get(t)?.opts?.capture, true);
+        assert.equal(frameEvents.get(t)?.opts?.mozSystemGroup, true);
+      }
+
+      const makeEv = (overrides = {}) => {
+        const dt = {
+          effectAllowed: "copyLink",
+          dropEffect: "none",
+          mozUserCancelled: false,
+          getData: () => "",
+          ...overrides.dataTransfer
+        };
+        const ev = {
+          defaultPrevented: false,
+          prevented: false,
+          stopped: false,
+          stoppedImmediate: false,
+          clientX: 0,
+          clientY: 0,
+          screenX: 0,
+          screenY: 0,
+          shiftKey: false,
+          ctrlKey: false,
+          metaKey: false,
+          relatedTarget: null,
+          target: topicLink,
+          preventDefault() { this.prevented = true; this.defaultPrevented = true; },
+          stopPropagation() { this.stopped = true; },
+          stopImmediatePropagation() { this.stoppedImmediate = true; },
+          ...overrides,
+          dataTransfer: dt
+        };
+        return ev;
+      };
+
+      // Case A: stale selection "的" outside link must NOT hijack link drag; dragenter must allow drop
+      currentSelection = {
+        isCollapsed: false,
+        rangeCount: 1,
+        toString: () => "的",
+        getRangeAt: () => ({ commonAncestorContainer: otherNode })
+      };
+      frameEvents.get("dragstart").fn(makeEv({ clientX: 100, clientY: 100, screenX: 1300, screenY: 500 }));
+      const enterEv = makeEv({ clientX: 150, clientY: 100, screenX: 1350, screenY: 500 });
+      frameEvents.get("dragenter").fn(enterEv);
+      assert.equal(enterEv.prevented, true);
+      assert.equal(enterEv.stopped, true);
+      assert.equal(enterEv.dataTransfer.dropEffect, "copy");
+      frameEvents.get("dragover").fn(makeEv({ clientX: 200, clientY: 100, screenX: 1400, screenY: 500 }));
+      // Crossing an OOP ad iframe inside viewport must NOT cancel
+      frameEvents.get("dragleave").fn(makeEv({ clientX: 200, clientY: 100, screenX: 1400, screenY: 500, relatedTarget: null }));
+      // Bug 505521: dragend has clientX=0, clientY=0 while screen coords remain inside viewport
+      frameEvents.get("dragend").fn(makeEv({ clientX: 0, clientY: 0, screenX: 1400, screenY: 500 }));
+      const execA = sent.filter(m => m.name === "xc_draggo:exec");
+      assert.equal(execA.length, 1);
+      assert.equal(execA[0].data.type, "link");
+      assert.equal(execA[0].data.value, topicLink.href);
+      assert.equal(execA[0].data.dir, "R");
+
+      // Case B: dragging OUTSIDE the content viewport (e.g. up onto tab/urlbar) cancels cleanly
+      sent.length = 0;
+      currentSelection = null;
+      frameEvents.get("dragstart").fn(makeEv({ clientX: 100, clientY: 100, screenX: 1300, screenY: 500 }));
+      frameEvents.get("dragover").fn(makeEv({ clientX: 100, clientY: 20, screenX: 1300, screenY: 420 }));
+      frameEvents.get("dragleave").fn(makeEv({ clientX: 100, clientY: 0, screenX: 1300, screenY: 360, relatedTarget: null }));
+      frameEvents.get("dragend").fn(makeEv({ clientX: 0, clientY: 0, screenX: 1300, screenY: 350 }));
+      assert.equal(sent.filter(m => m.name === "xc_draggo:exec").length, 0);
+
+      // Case C: partial selection strictly INSIDE linkEl still drags as text
+      sent.length = 0;
+      currentSelection = {
+        isCollapsed: false,
+        rangeCount: 1,
+        toString: () => "ChatGPT",
+        getRangeAt: () => ({ commonAncestorContainer: innerTextNode })
+      };
+      frameEvents.get("dragstart").fn(makeEv({ clientX: 100, clientY: 100, screenX: 1300, screenY: 500 }));
+      frameEvents.get("drop").fn(makeEv({ clientX: 100, clientY: 20, screenX: 1300, screenY: 420 }));
+      const execC = sent.filter(m => m.name === "xc_draggo:exec");
+      assert.equal(execC.length, 1);
+      assert.equal(execC[0].data.type, "text");
+      assert.equal(execC[0].data.value, "ChatGPT");
+
+      // Case D: text/x-moz-url fallback when dragstart target has no a[href] ancestor
+      sent.length = 0;
+      currentSelection = null;
+      const plainTarget = {
+        nodeType: 1,
+        tagName: "DIV",
+        closest: () => null,
+        ownerDocument: { defaultView: frameWin }
+      };
+      frameEvents.get("dragstart").fn(makeEv({
+        target: plainTarget,
+        clientX: 100,
+        clientY: 100,
+        screenX: 1300,
+        screenY: 500,
+        dataTransfer: { getData: (t) => (t === "text/x-moz-url" ? "https://www.v2ex.com/t/1\nTopic Title" : "") }
+      }));
+      frameEvents.get("drop").fn(makeEv({ clientX: 200, clientY: 100, screenX: 1400, screenY: 500 }));
+      const execD = sent.filter(m => m.name === "xc_draggo:exec");
+      assert.equal(execD.length, 1);
+      assert.equal(execD[0].data.type, "link");
+      assert.equal(execD[0].data.value, "https://www.v2ex.com/t/1");
+      assert.equal(execD[0].data.linkText, "Topic Title");
+    }
+
     h.winNode.dispatch("unload");
     assert.equal(listeners.size, 0);
+    assert.equal(removedDelayedFrames.length, 1);
     assert.equal(h.ctx.window.UCDragAndGo, undefined);
   }
 
