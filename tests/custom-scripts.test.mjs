@@ -14,12 +14,14 @@ class FakeNode {
     this.localName = localName;
     this.listeners = new Map();
     this.attrs = new Map();
+    this.dataset = {};
     this.style = {};
     this.children = [];
     this.parentNode = null;
     this.nextSibling = null;
     this.collapsed = false;
   }
+  get isConnected() { return Boolean(this.parentNode); }
   addEventListener(type, fn, opts) {
     const capture = typeof opts === "boolean" ? opts : Boolean(opts?.capture);
     const list = this.listeners.get(type) || [];
@@ -1074,14 +1076,14 @@ test("ported UC scripts (SaveAsPNG, DragAndGo, UrlBarProgress) pass runtime help
     assert.equal(menu.children.some(c => c.id === "uc-context-saveimage-png"), false);
   }
 
-  // 2. DragAndGo frame-script registration, classification & cross-platform modifier matching
+  // 2. DragAndGo parent-process drag architecture, DataTransfer classification & lifecycle cleanup
   {
     const h = createWindowHarness();
-    const listeners = new Map();
     const loadedFrames = [];
     const removedDelayedFrames = [];
     const nullPrincipalCalls = [];
     const addTabCalls = [];
+    h.ctx.document.documentElement = new FakeNode("root", "window");
     h.ctx.gBrowserInit = { delayedStartupFinished: true };
     h.ctx.Services.locale = { appLocaleAsBCP47: "zh-CN" };
     h.ctx.Services.scriptSecurityManager = {
@@ -1090,6 +1092,14 @@ test("ported UC scripts (SaveAsPNG, DragAndGo, UrlBarProgress) pass runtime help
         return { attrs };
       }
     };
+    h.ctx.window.mozInnerScreenX = 100;
+    h.ctx.window.mozInnerScreenY = 80;
+    h.ctx.window.innerWidth = 1400;
+    h.ctx.window.innerHeight = 900;
+    h.ctx.gBrowser.selectedBrowser.ownerDocument = h.ctx.document;
+    h.ctx.gBrowser.selectedBrowser.nodeType = 1;
+    h.ctx.gBrowser.selectedBrowser.currentURI = { host: "www.v2ex.com", spec: "https://www.v2ex.com/t/1265331#reply30" };
+    h.ctx.gBrowser.selectedBrowser.getBoundingClientRect = () => ({ left: 48, top: 72, width: 1340, height: 820 });
     h.ctx.window.gBrowser = {
       ...h.ctx.gBrowser,
       addTab: (url, opts) => {
@@ -1098,26 +1108,57 @@ test("ported UC scripts (SaveAsPNG, DragAndGo, UrlBarProgress) pass runtime help
       }
     };
     h.ctx.window.messageManager = {
-      addMessageListener: (name, fn) => listeners.set(name, fn),
-      removeMessageListener: (name) => listeners.delete(name),
       loadFrameScript: (url) => loadedFrames.push(url),
       removeDelayedFrameScript: (url) => removedDelayedFrames.push(url)
     };
 
+    // Minimal DOMParser stub for text/html payload classification tests
+    class FakeDOMParser {
+      parseFromString(html) {
+        const aMatch = html.match(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
+        const imgMatch = html.match(/<img\b[^>]*src=["']([^"']+)["'][^>]*>/i);
+        const hMatch = aMatch?.[2]?.match(/<h[1-4][^>]*>([\s\S]*?)<\/h[1-4]>/i);
+        const stripTags = (s) => String(s || "").replace(/<[^>]+>/g, "");
+        const anchorEl = aMatch ? {
+          href: aMatch[1],
+          textContent: stripTags(aMatch[2]),
+          getAttribute: () => null,
+          querySelector: (sel) => (sel.includes("h1") && hMatch ? { textContent: stripTags(hMatch[1]) } : null)
+        } : null;
+        const imgEl = imgMatch ? {
+          getAttribute: (k) => (k === "src" ? imgMatch[1] : null)
+        } : null;
+        return {
+          querySelector: (sel) => {
+            if (sel === "a[href]") return anchorEl;
+            if (sel === "img[src]") return imgEl;
+            return null;
+          }
+        };
+      }
+    }
+    h.ctx.DOMParser = FakeDOMParser;
+
     const src = fs.readFileSync(path.join(JS_DIR, "DragAndGo.uc.js"), "utf8");
     vm.runInNewContext(src, h.ctx, { filename: "DragAndGo.uc.js" });
 
+    // Optional preview-only frame script still compiles cleanly and only hooks dragstart
     assert.equal(loadedFrames.length, 1);
-    // Validate embedded frame script JS syntax directly so template-literal escaping mistakes fail fast
-    const decodedFrameScript = decodeURIComponent(loadedFrames[0].replace(/^data:application\/javascript;charset=utf-8,/, ""));
-    new vm.Script(decodedFrameScript, { filename: "DragAndGo-frame.js" });
-    assert.equal(listeners.size, 3);
+    const decodedPreviewScript = decodeURIComponent(loadedFrames[0].replace(/^data:application\/javascript;charset=utf-8,/, ""));
+    new vm.Script(decodedPreviewScript, { filename: "DragAndGo-preview.js" });
+    assert.equal(h.tabpanels.listenerCount("dragstart"), 1);
+    assert.equal(h.winNode.listenerCount("dragover"), 0);
+    assert.equal(h.winNode.listenerCount("drop"), 0);
+    assert.equal(h.winNode.listenerCount("dragend"), 0);
+
     const {
       calcDirection,
       matchRule,
       getRules,
       formatMarkdownLink,
-      describeInvalidState
+      describeInvalidState,
+      resolveDataTransferPayload,
+      isInsideBrowserViewport
     } = h.ctx.window.__xcDragAndGo;
     const rules = getRules(true);
 
@@ -1127,10 +1168,8 @@ test("ported UC scripts (SaveAsPNG, DragAndGo, UrlBarProgress) pass runtime help
     assert.equal(calcDirection(0, 40).dir, "D");
     assert.equal(calcDirection(-40, 0).dir, "L");
     assert.equal(calcDirection(40, 0).dir, "R");
-    // Slight diagonal drift (~20deg) stays cardinal so casual drags never misfire
     assert.equal(calcDirection(60, 20).dir, "R");
     assert.equal(calcDirection(-60, 20).dir, "L");
-    // Deliberate 45deg diagonals >= 36px resolve to diagonal + cardinal fallback
     assert.deepEqual(
       { dir: calcDirection(-40, 40).dir, cardinal: calcDirection(-40, 40).cardinal },
       { dir: "DL", cardinal: "D" }
@@ -1167,166 +1206,172 @@ test("ported UC scripts (SaveAsPNG, DragAndGo, UrlBarProgress) pass runtime help
     assert.match(describeInvalidState("link", "R", { shiftKey: true }, "unbound", true, false), /⇧→.*未绑定/);
     assert.match(describeInvalidState("image", "U", { ctrlKey: true }, "unbound", true, true), /图片未绑定操作/);
 
-    // Container tab principal + sourceBrowser propagation
-    const containerBrowser = { getAttribute: (k) => (k === "usercontextid" ? "2" : null) };
-    h.ctx.window.UCDragAndGo.executePayload(
-      { type: "link", value: "https://www.v2ex.com/t/1265503#reply18", linkText: "V2EX", dir: "R", cardinal: "R" },
-      containerBrowser
-    );
+    // DataTransfer payload classification matrix
+    const makeDt = (map, extra = {}) => ({
+      mozItemCount: 1,
+      dropEffect: "none",
+      mozUserCancelled: false,
+      mozShowFailAnimation: true,
+      getData: (k) => map[k] || "",
+      ...extra
+    });
+
+    // V2EX t/1265331 #27 plain http:// link
+    const p27 = resolveDataTransferPayload(makeDt({
+      "text/x-moz-url-data": "http://shipautopsy.com/",
+      "text/x-moz-url": "http://shipautopsy.com/\nshipautopsy.com",
+      "text/html": '<a href="http://shipautopsy.com" rel="nofollow">shipautopsy.com</a>',
+      "text/plain": "http://shipautopsy.com/"
+    }), { DOMParserCtor: FakeDOMParser });
+    assert.equal(p27.type, "link");
+    assert.equal(p27.value, "http://shipautopsy.com/");
+    assert.equal(p27.linkText, "shipautopsy.com");
+
+    // Standalone extensionless CDN image
+    const pImg = resolveDataTransferPayload(makeDt({
+      "text/x-moz-url-data": "https://pbs.twimg.com/media/abc?format=jpg",
+      "application/x-moz-file-promise-url": "https://pbs.twimg.com/media/abc?format=jpg",
+      "text/html": '<img src="https://pbs.twimg.com/media/abc?format=jpg">'
+    }), { DOMParserCtor: FakeDOMParser });
+    assert.equal(pImg.type, "image");
+    assert.equal(pImg.value, "https://pbs.twimg.com/media/abc?format=jpg");
+
+    // Linked image: default -> link, accel -> image (with relative src resolution)
+    const linkedImgDt = makeDt({
+      "text/x-moz-url-data": "https://example.com/post/1",
+      "text/html": '<a href="https://example.com/post/1"><img src="/assets/pic.webp"></a>'
+    });
+    assert.equal(resolveDataTransferPayload(linkedImgDt, { accel: false, DOMParserCtor: FakeDOMParser }).type, "link");
+    const pLinkedImgAccel = resolveDataTransferPayload(linkedImgDt, { accel: true, DOMParserCtor: FakeDOMParser });
+    assert.equal(pLinkedImgAccel.type, "image");
+    assert.equal(pLinkedImgAccel.value, "https://example.com/assets/pic.webp");
+
+    // Selected text vs bare domain text vs javascript: link vs file drag
+    assert.equal(resolveDataTransferPayload(makeDt({ "text/plain": "Firefox 162" })).type, "text");
+    const pBareDomain = resolveDataTransferPayload(makeDt({ "text/plain": "shipautopsy.com" }));
+    assert.equal(pBareDomain.type, "link");
+    assert.equal(pBareDomain.value, "https://shipautopsy.com");
+    assert.equal(resolveDataTransferPayload(makeDt({ "text/x-moz-url-data": "javascript:void(0)" })), null);
+    assert.equal(resolveDataTransferPayload(makeDt({ "text/plain": "file" }, { files: [{}] })), null);
+    assert.equal(resolveDataTransferPayload(makeDt({}, { mozItemCount: 0 })), null);
+
+    // Viewport bounds check excludes URL bar (top < 80+72=152) and Sidebery sidebar (left < 100+48=148)
+    const browserNode = h.ctx.gBrowser.selectedBrowser;
+    assert.equal(isInsideBrowserViewport({ x: 300, y: 300 }, "screen", browserNode, h.ctx.window), true);
+    assert.equal(isInsideBrowserViewport({ x: 300, y: 120 }, "screen", browserNode, h.ctx.window), false);
+    assert.equal(isInsideBrowserViewport({ x: 120, y: 300 }, "screen", browserNode, h.ctx.window), false);
+
+    // End-to-end parent-process drag lifecycle:
+    // Case A: remote <browser> drag right on V2EX #27 link in container tab (userContextId=2) -> opens background tab
+    browserNode.setAttribute("usercontextid", "2");
+    const v27Dt = makeDt({
+      "text/x-moz-url-data": "http://shipautopsy.com/",
+      "text/x-moz-url": "http://shipautopsy.com/\nshipautopsy.com",
+      "text/html": '<a href="http://shipautopsy.com" rel="nofollow">shipautopsy.com</a>'
+    });
+    h.tabpanels.dispatch("dragstart", { target: browserNode, originalTarget: browserNode, screenX: 400, screenY: 400, dataTransfer: v27Dt });
+    assert.equal(v27Dt.mozShowFailAnimation, false);
+    assert.equal(h.winNode.listenerCount("dragover"), 1);
+    h.winNode.dispatch("dragover", { screenX: 480, screenY: 400, dataTransfer: v27Dt });
+    const tipEl = h.ctx.document.documentElement.children.find(c => c.id === "uc-drag-go-tooltip");
+    assert.equal(tipEl?.dataset?.visible, "true");
+    assert.match(tipEl?.textContent || "", /→ 后台新标签打开链接/);
+    h.winNode.dispatch("dragend", { screenX: 480, screenY: 400, dataTransfer: v27Dt });
+    assert.equal(addTabCalls.length, 1);
+    assert.equal(addTabCalls[0].url, "http://shipautopsy.com/");
+    assert.equal(addTabCalls[0].opts.inBackground, true);
+    assert.equal(addTabCalls[0].opts.userContextId, 2);
     assert.equal(nullPrincipalCalls.at(-1).userContextId, 2);
-    assert.equal(addTabCalls.at(-1).opts.userContextId, 2);
+    assert.equal(h.winNode.listenerCount("dragover"), 0);
 
-    // Frame-script runtime state machine regressions: dragenter, Bug 505521 screen-coord dragend, OOP iframe dragleave, stale selection
-    {
-      const frameEvents = new Map();
-      const sent = [];
-      let currentSelection = null;
-      const otherNode = { nodeType: 1 };
-      const topicLink = {
-        nodeType: 1,
-        tagName: "A",
-        href: "https://www.v2ex.com/t/1265503#reply18",
-        innerText: "ChatGPT 怎么感觉没有我想象中的那么好？",
-        textContent: "ChatGPT 怎么感觉没有我想象中的那么好？",
-        getAttribute: () => null,
-        querySelector: () => null,
-        querySelectorAll: () => [],
-        contains: (n) => n === topicLink || n === innerTextNode,
-        closest: (sel) => (sel.includes("a[href]") ? topicLink : null),
-        ownerDocument: null
-      };
-      const innerTextNode = { nodeType: 3, parentElement: topicLink };
-      const frameWin = {
-        innerWidth: 1280,
-        innerHeight: 900,
-        mozInnerScreenX: 1200,
-        mozInnerScreenY: 400,
-        location: { host: "www.v2ex.com" },
-        getSelection: () => currentSelection
-      };
-      topicLink.ownerDocument = { defaultView: frameWin };
-      const frameCtx = vm.createContext({
-        content: frameWin,
-        URL,
-        console,
-        addEventListener: (type, fn, opts) => frameEvents.set(type, { fn, opts }),
-        sendAsyncMessage: (name, data) => sent.push({ name, data })
-      });
-      vm.runInNewContext(decodedFrameScript, frameCtx, { filename: "DragAndGo-frame.js" });
+    // Case B: dragging UP into URL bar hides tooltip and cancels on dragend
+    addTabCalls.length = 0;
+    h.tabpanels.dispatch("dragstart", { target: browserNode, originalTarget: browserNode, screenX: 400, screenY: 400, dataTransfer: v27Dt });
+    h.winNode.dispatch("dragover", { screenX: 400, screenY: 110, dataTransfer: v27Dt });
+    assert.equal(tipEl?.dataset?.visible, "false");
+    h.winNode.dispatch("dragend", { screenX: 400, screenY: 110, dataTransfer: v27Dt });
+    assert.equal(addTabCalls.length, 0);
 
-      // All drag lifecycle listeners use mozSystemGroup
-      assert.equal(frameEvents.get("dragstart")?.opts?.mozSystemGroup, true);
-      for (const t of ["dragenter", "dragover", "dragleave", "drop", "dragend"]) {
-        assert.equal(frameEvents.get(t)?.opts?.capture, true);
-        assert.equal(frameEvents.get(t)?.opts?.mozSystemGroup, true);
-      }
+    // Case C: dropping onto an in-page <input> (browser target with dropEffect="copy") cancels super-drag
+    h.tabpanels.dispatch("dragstart", { target: browserNode, originalTarget: browserNode, screenX: 400, screenY: 400, dataTransfer: v27Dt });
+    h.winNode.dispatch("dragover", { screenX: 480, screenY: 400, dataTransfer: v27Dt });
+    h.winNode.dispatch("drop", { target: browserNode, originalTarget: browserNode, dataTransfer: makeDt({}, { dropEffect: "copy" }) });
+    h.winNode.dispatch("dragend", { screenX: 480, screenY: 400, dataTransfer: makeDt({}, { dropEffect: "copy" }) });
+    assert.equal(addTabCalls.length, 0);
 
-      const makeEv = (overrides = {}) => {
-        const dt = {
-          effectAllowed: "copyLink",
-          dropEffect: "none",
-          mozUserCancelled: false,
-          getData: () => "",
-          ...overrides.dataTransfer
-        };
-        const ev = {
-          defaultPrevented: false,
-          prevented: false,
-          stopped: false,
-          stoppedImmediate: false,
-          clientX: 0,
-          clientY: 0,
-          screenX: 0,
-          screenY: 0,
-          shiftKey: false,
-          ctrlKey: false,
-          metaKey: false,
-          relatedTarget: null,
-          target: topicLink,
-          preventDefault() { this.prevented = true; this.defaultPrevented = true; },
-          stopPropagation() { this.stopped = true; },
-          stopImmediatePropagation() { this.stoppedImmediate = true; },
-          ...overrides,
-          dataTransfer: dt
-        };
-        return ev;
-      };
+    // Case D: Esc cancel (mozUserCancelled=true) cancels super-drag
+    h.tabpanels.dispatch("dragstart", { target: browserNode, originalTarget: browserNode, screenX: 400, screenY: 400, dataTransfer: v27Dt });
+    h.winNode.dispatch("dragover", { screenX: 480, screenY: 400, dataTransfer: v27Dt });
+    h.winNode.dispatch("dragend", { screenX: 480, screenY: 400, dataTransfer: makeDt({}, { mozUserCancelled: true }) });
+    assert.equal(addTabCalls.length, 0);
 
-      // Case A: stale selection "的" outside link must NOT hijack link drag; dragenter must allow drop
-      currentSelection = {
-        isCollapsed: false,
-        rangeCount: 1,
-        toString: () => "的",
-        getRangeAt: () => ({ commonAncestorContainer: otherNode })
-      };
-      frameEvents.get("dragstart").fn(makeEv({ clientX: 100, clientY: 100, screenX: 1300, screenY: 500 }));
-      const enterEv = makeEv({ clientX: 150, clientY: 100, screenX: 1350, screenY: 500 });
-      frameEvents.get("dragenter").fn(enterEv);
-      assert.equal(enterEv.prevented, true);
-      assert.equal(enterEv.stopped, true);
-      assert.equal(enterEv.dataTransfer.dropEffect, "copy");
-      frameEvents.get("dragover").fn(makeEv({ clientX: 200, clientY: 100, screenX: 1400, screenY: 500 }));
-      // Crossing an OOP ad iframe inside viewport must NOT cancel
-      frameEvents.get("dragleave").fn(makeEv({ clientX: 200, clientY: 100, screenX: 1400, screenY: 500, relatedTarget: null }));
-      // Bug 505521: dragend has clientX=0, clientY=0 while screen coords remain inside viewport
-      frameEvents.get("dragend").fn(makeEv({ clientX: 0, clientY: 0, screenX: 1400, screenY: 500 }));
-      const execA = sent.filter(m => m.name === "xc_draggo:exec");
-      assert.equal(execA.length, 1);
-      assert.equal(execA[0].data.type, "link");
-      assert.equal(execA[0].data.value, topicLink.href);
-      assert.equal(execA[0].data.dir, "R");
+    // Case E: FindBar <input> inside tabpanels (same chrome document) is ignored on dragstart
+    const findbarInput = new FakeNode("findbar-textbox", "input");
+    findbarInput.nodeType = 1;
+    findbarInput.ownerDocument = h.ctx.document;
+    h.tabpanels.dispatch("dragstart", { target: findbarInput, originalTarget: findbarInput, screenX: 400, screenY: 400, dataTransfer: makeDt({ "text/plain": "search" }) });
+    assert.equal(h.winNode.listenerCount("dragover"), 0);
 
-      // Case B: dragging OUTSIDE the content viewport (e.g. up onto tab/urlbar) cancels cleanly
-      sent.length = 0;
-      currentSelection = null;
-      frameEvents.get("dragstart").fn(makeEv({ clientX: 100, clientY: 100, screenX: 1300, screenY: 500 }));
-      frameEvents.get("dragover").fn(makeEv({ clientX: 100, clientY: 20, screenX: 1300, screenY: 420 }));
-      frameEvents.get("dragleave").fn(makeEv({ clientX: 100, clientY: 0, screenX: 1300, screenY: 360, relatedTarget: null }));
-      frameEvents.get("dragend").fn(makeEv({ clientX: 0, clientY: 0, screenX: 1300, screenY: 350 }));
-      assert.equal(sent.filter(m => m.name === "xc_draggo:exec").length, 0);
+    // Case F: non-remote about: page (different ownerDocument, non-editable) still drags cleanly
+    const aboutLink = new FakeNode("about-link", "a");
+    aboutLink.nodeType = 1;
+    aboutLink.ownerDocument = { different: true };
+    aboutLink.closest = () => null;
+    h.tabpanels.dispatch("dragstart", { target: aboutLink, originalTarget: aboutLink, screenX: 400, screenY: 400, dataTransfer: v27Dt });
+    assert.equal(h.winNode.listenerCount("dragover"), 1);
+    h.winNode.dispatch("dragend", { screenX: 480, screenY: 400, dataTransfer: v27Dt });
+    assert.equal(addTabCalls.length, 1);
 
-      // Case C: partial selection strictly INSIDE linkEl still drags as text
-      sent.length = 0;
-      currentSelection = {
-        isCollapsed: false,
-        rangeCount: 1,
-        toString: () => "ChatGPT",
-        getRangeAt: () => ({ commonAncestorContainer: innerTextNode })
-      };
-      frameEvents.get("dragstart").fn(makeEv({ clientX: 100, clientY: 100, screenX: 1300, screenY: 500 }));
-      frameEvents.get("drop").fn(makeEv({ clientX: 100, clientY: 20, screenX: 1300, screenY: 420 }));
-      const execC = sent.filter(m => m.name === "xc_draggo:exec");
-      assert.equal(execC.length, 1);
-      assert.equal(execC[0].data.type, "text");
-      assert.equal(execC[0].data.value, "ChatGPT");
+    // Case G: Exact macOS Firefox 162.0.1 [DragProbe] sequence:
+    // dragstart -> dragover -> draggingExited dragleave(relatedTarget=null) at interior release coords -> EndAsStale dragend at (wx, wy)
+    addTabCalls.length = 0;
+    const macDt = makeDt({
+      "text/x-moz-url-data": "http://shipautopsy.com/",
+      "text/x-moz-url": "http://shipautopsy.com/\nshipautopsy.com",
+      "text/html": '<a href="http://shipautopsy.com" rel="nofollow">shipautopsy.com</a>'
+    });
+    h.tabpanels.dispatch("dragstart", { target: browserNode, originalTarget: browserNode, screenX: 523, screenY: 636, dataTransfer: macDt });
+    assert.equal(macDt.mozShowFailAnimation, false);
+    h.winNode.dispatch("dragover", { screenX: 748, screenY: 615, dataTransfer: makeDt({}, { dropEffect: "move" }) });
+    h.winNode.dispatch("dragleave", { relatedTarget: null, screenX: 748, screenY: 615, dataTransfer: makeDt({}, { dropEffect: "none" }) });
+    h.winNode.dispatch("dragend", { screenX: 100, screenY: 80, dataTransfer: makeDt({}, { mozUserCancelled: true, dropEffect: "none" }) });
+    assert.equal(addTabCalls.length, 1);
+    assert.equal(addTabCalls[0].url, "http://shipautopsy.com/");
+    assert.equal(addTabCalls[0].opts.inBackground, true);
+    assert.equal(h.winNode.listenerCount("dragleave"), 0);
+    assert.equal(h.winNode.listenerCount("keydown"), 0);
 
-      // Case D: text/x-moz-url fallback when dragstart target has no a[href] ancestor
-      sent.length = 0;
-      currentSelection = null;
-      const plainTarget = {
-        nodeType: 1,
-        tagName: "DIV",
-        closest: () => null,
-        ownerDocument: { defaultView: frameWin }
-      };
-      frameEvents.get("dragstart").fn(makeEv({
-        target: plainTarget,
-        clientX: 100,
-        clientY: 100,
-        screenX: 1300,
-        screenY: 500,
-        dataTransfer: { getData: (t) => (t === "text/x-moz-url" ? "https://www.v2ex.com/t/1\nTopic Title" : "") }
-      }));
-      frameEvents.get("drop").fn(makeEv({ clientX: 200, clientY: 100, screenX: 1400, screenY: 500 }));
-      const execD = sent.filter(m => m.name === "xc_draggo:exec");
-      assert.equal(execD.length, 1);
-      assert.equal(execD[0].data.type, "link");
-      assert.equal(execD[0].data.value, "https://www.v2ex.com/t/1");
-      assert.equal(execD[0].data.linkText, "Topic Title");
-    }
+    // Case H: Real Escape cancel (either keydown Escape or mozUserCancelled at non-origin screen coords) still cancels
+    addTabCalls.length = 0;
+    h.tabpanels.dispatch("dragstart", { target: browserNode, originalTarget: browserNode, screenX: 550, screenY: 556, dataTransfer: v27Dt });
+    h.winNode.dispatch("dragover", { screenX: 690, screenY: 530, dataTransfer: v27Dt });
+    h.winNode.dispatch("dragend", { screenX: 690, screenY: 530, dataTransfer: makeDt({}, { mozUserCancelled: true, dropEffect: "none" }) });
+    assert.equal(addTabCalls.length, 0);
+
+    h.tabpanels.dispatch("dragstart", { target: browserNode, originalTarget: browserNode, screenX: 550, screenY: 556, dataTransfer: v27Dt });
+    h.winNode.dispatch("dragover", { screenX: 690, screenY: 530, dataTransfer: v27Dt });
+    h.winNode.dispatch("keydown", { key: "Escape" });
+    h.winNode.dispatch("dragend", { screenX: 100, screenY: 80, dataTransfer: makeDt({}, { mozUserCancelled: true, dropEffect: "none" }) });
+    assert.equal(addTabCalls.length, 0);
+
+    // Case I: Genuinely leaving window (dragleave outside browser viewport) or dragging over URL bar before EndAsStale does NOT false-trigger
+    h.tabpanels.dispatch("dragstart", { target: browserNode, originalTarget: browserNode, screenX: 550, screenY: 556, dataTransfer: v27Dt });
+    h.winNode.dispatch("dragover", { screenX: 690, screenY: 530, dataTransfer: v27Dt });
+    h.winNode.dispatch("dragleave", { relatedTarget: null, screenX: 1550, screenY: 530 });
+    assert.equal(tipEl?.dataset?.visible, "false");
+    h.winNode.dispatch("dragend", { screenX: 100, screenY: 80, dataTransfer: makeDt({}, { mozUserCancelled: true, dropEffect: "none" }) });
+    assert.equal(addTabCalls.length, 0);
+
+    h.tabpanels.dispatch("dragstart", { target: browserNode, originalTarget: browserNode, screenX: 550, screenY: 556, dataTransfer: v27Dt });
+    h.winNode.dispatch("dragover", { screenX: 400, screenY: 110, dataTransfer: v27Dt });
+    h.winNode.dispatch("dragend", { screenX: 100, screenY: 80, dataTransfer: makeDt({}, { mozUserCancelled: true, dropEffect: "none" }) });
+    assert.equal(addTabCalls.length, 0);
 
     h.winNode.dispatch("unload");
-    assert.equal(listeners.size, 0);
+    assert.equal(h.tabpanels.listenerCount("dragstart"), 0);
+    assert.equal(h.winNode.listenerCount("dragover"), 0);
+    assert.equal(h.winNode.listenerCount("dragleave"), 0);
+    assert.equal(h.winNode.listenerCount("keydown"), 0);
     assert.equal(removedDelayedFrames.length, 1);
     assert.equal(h.ctx.window.UCDragAndGo, undefined);
   }

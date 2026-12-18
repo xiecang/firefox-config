@@ -1,10 +1,13 @@
 // ==UserScript==
 // @name           DragAndGo.uc.js
-// @version        2026.12.17.1
+// @version        2026.12.18.3
 // @author         Dumby, Ryan, xiecang
 // @include        main
 // @compatibility  Firefox 162
-// @description    轻量跨平台超级拖拽（起点→终点向量方向，支持上下左右与斜向扩展、站点 Favicon 正向拖拽预览与无效动作说明；兼容 macOS + Windows）
+// @description    轻量跨平台超级拖拽（父进程通用监听，起点→终点向量方向，支持上下左右与斜向扩展、站点 Favicon 正向拖拽预览与无效动作说明；兼容 macOS + Windows）
+// @note           2026-12-18 修复 macOS 松手时 draggingExited 触发的视口内 dragleave(relatedTarget=null) 误清 lastInsideViewport 导致 EndAsStale 兜底失效，并关闭 mozShowFailAnimation 消除回弹竞争
+// @note           2026-12-18 兼容 macOS Firefox 162 nsDragSession::EndAsStale() 误标 mozUserCancelled 且坐标归零到窗口原点 (mozInnerScreenX/Y) 导致松手不执行的问题
+// @note           2026-12-18 升级为父进程 gBrowser.tabpanels 通用拖拽架构（原生覆盖所有网页、跨源 OOP iframe、Shadow DOM、PDF 与内部页，移除内容侧 dragover/drop 劫持；正向拖拽预览完全解耦为可选视觉增强）
 // @note           2026-12-17 修复快速轻拖与跨源 iframe 静默失效（补齐 dragenter 与 system-group 监听、统一屏幕坐标系避免 Bug 505521 坐标混用、修正页面残留选区误劫持链接、补全 URI 回退与容器 principal）
 // @note           2026-12-14 参照 GlitterDrag 极简向量模型重构：移除折线状态机与重复分类代码，保留核心能力 + 链接↙历史快照，新增无效动作提示
 // ==/UserScript==
@@ -12,20 +15,19 @@
 (function () {
     "use strict";
 
+    const VERSION = "2026.12.18.3";
     const STYLE_ID = "uc-drag-go-style";
     const TOOLTIP_ID = "uc-drag-go-tooltip";
     const TOOLTIP_HIDE_MS = 1600;
     const MIN_DISTANCE = 20;
     const DIAGONAL_DISTANCE = 36;
-    const MSG_STATE = "xc_draggo:state";
-    const MSG_EXEC = "xc_draggo:exec";
-    const MSG_CANCEL = "xc_draggo:cancel";
 
     const isZh = () => /^zh\b/i.test(Services.locale?.appLocaleAsBCP47 || "");
     const isMac = () => Services.appinfo?.OS === "Darwin";
 
     const IMAGE_LINK_RE = /^(?:https?:)?\/\/[^\s"'<>]+\.(?:png|jpe?g|gif|svg|avif|webp)(?:[?#][^\s"'<>]*)?$/i;
     const TEXT_LINK_RE = /^(?:(?:https?|ftp):\/\/[^\s]+|(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:com|net|org|io|dev|app|ai|co|me|cc|cn|jp|uk|de|fr|hk|tw|sg|edu|gov|xyz|top|site|cloud|moe|pro)(?:[:/?#][^\s]*)?)$/i;
+    const HTTP_FTP_RE = /^(?:https?|ftp):\/\//i;
     const DIR_ARROWS = { U: "↑", D: "↓", L: "←", R: "→", UR: "↗", UL: "↖", DR: "↘", DL: "↙" };
 
     // Pure start->end vector direction: generous 60deg cardinal cones + deliberate 30deg diagonal cones
@@ -124,29 +126,200 @@
             : `${gesture} Unbound for ${target.toLowerCase()} · Release to cancel`;
     }
 
+    function safeGetData(dt, type) {
+        if (!dt || typeof dt.getData !== "function") return "";
+        try {
+            return String(dt.getData(type) || "");
+        } catch {
+            return "";
+        }
+    }
+
+    function normalizeHttpUrl(raw, base = "") {
+        const s = String(raw || "").trim();
+        if (!s) return "";
+        if (s.startsWith("//")) return "https:" + s;
+        if (HTTP_FTP_RE.test(s)) return s;
+        if (base && HTTP_FTP_RE.test(base)) {
+            try {
+                const resolved = new URL(s, base).href;
+                return HTTP_FTP_RE.test(resolved) ? resolved : "";
+            } catch {}
+        }
+        return "";
+    }
+
+    function extractAnchorTitle(anchorEl) {
+        if (!anchorEl) return "";
+        const heading = anchorEl.querySelector?.("h1, h2, h3, h4");
+        const headingText = (heading?.textContent || "").replace(/\s+/g, " ").trim();
+        if (headingText) return headingText;
+        const lines = String(anchorEl.textContent || "").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+        if (lines.length) return lines[0];
+        return String(anchorEl.getAttribute?.("title") || anchorEl.getAttribute?.("aria-label") || "")
+            .replace(/\s+/g, " ")
+            .trim();
+    }
+
+    function parseDragHtml(html, DOMParserCtor) {
+        if (!html || typeof DOMParserCtor !== "function") return { anchorEl: null, imgEl: null };
+        try {
+            const doc = new DOMParserCtor().parseFromString(html, "text/html");
+            return {
+                anchorEl: doc?.querySelector?.("a[href]") || null,
+                imgEl: doc?.querySelector?.("img[src]") || null
+            };
+        } catch {
+            return { anchorEl: null, imgEl: null };
+        }
+    }
+
+    function resolveDataTransferPayload(dt, { accel = false, DOMParserCtor = globalThis.DOMParser } = {}) {
+        if (!dt) return null;
+        if (typeof dt.mozItemCount === "number" && dt.mozItemCount === 0) return null;
+        if (dt.files?.length > 0) return null;
+
+        const mozUrlData = safeGetData(dt, "text/x-moz-url-data").trim();
+        const mozUrl = safeGetData(dt, "text/x-moz-url").trim();
+        const mozUrlDesc = safeGetData(dt, "text/x-moz-url-desc").trim();
+        const uriList = safeGetData(dt, "text/uri-list")
+            .split(/\r?\n/)
+            .map(s => s.trim())
+            .find(s => s && !s.startsWith("#")) || "";
+        const promiseUrl = safeGetData(dt, "application/x-moz-file-promise-url").trim();
+        const dragHtml = safeGetData(dt, "text/html").trim();
+        const plainText = safeGetData(dt, "text/plain").trim();
+
+        let mozRawUrl = "";
+        let mozRawTitle = "";
+        if (mozUrl) {
+            const parts = mozUrl.split(/\r?\n/);
+            mozRawUrl = (parts[0] || "").trim();
+            mozRawTitle = (parts[1] || "").trim();
+        }
+
+        const primaryUrl = mozUrlData || mozRawUrl || uriList;
+        if (primaryUrl) {
+            if (/^javascript:/i.test(primaryUrl)) return null;
+            const { anchorEl, imgEl } = parseDragHtml(dragHtml, DOMParserCtor);
+            const imgSrc = imgEl?.getAttribute?.("src") || "";
+
+            // Standalone image (including extensionless CDN URLs)
+            if (!anchorEl && (imgEl || promiseUrl || IMAGE_LINK_RE.test(primaryUrl))) {
+                const resolvedImg = normalizeHttpUrl(promiseUrl || primaryUrl || imgSrc);
+                if (resolvedImg) return { type: "image", value: resolvedImg, linkText: "" };
+            }
+
+            // Image wrapped in a link: Ctrl/Cmd switches target from link to image
+            if (anchorEl && imgEl && accel) {
+                const resolvedImg = normalizeHttpUrl(promiseUrl || imgSrc || primaryUrl, primaryUrl);
+                if (resolvedImg) return { type: "image", value: resolvedImg, linkText: "" };
+            }
+
+            const resolvedUrl = normalizeHttpUrl(primaryUrl);
+            if (resolvedUrl) {
+                const linkText = extractAnchorTitle(anchorEl) || mozUrlDesc || mozRawTitle || resolvedUrl;
+                return { type: "link", value: resolvedUrl, linkText };
+            }
+        }
+
+        if (!plainText) return null;
+        if (IMAGE_LINK_RE.test(plainText)) {
+            return { type: "image", value: normalizeHttpUrl(plainText), linkText: "" };
+        }
+        if (TEXT_LINK_RE.test(plainText)) {
+            const normalized = HTTP_FTP_RE.test(plainText) ? plainText : "https://" + plainText;
+            return { type: "link", value: normalized, linkText: plainText };
+        }
+        return { type: "text", value: plainText, linkText: "" };
+    }
+
+    function pickCoordSpace(event) {
+        return (event.screenX || event.screenY) ? "screen" : "client";
+    }
+
+    function readCoords(event, space) {
+        if (space === "screen") {
+            return (event.screenX || event.screenY) ? { x: event.screenX, y: event.screenY } : null;
+        }
+        return (event.clientX || event.clientY) ? { x: event.clientX, y: event.clientY } : null;
+    }
+
+    function isInsideBrowserViewport(pos, coordSpace, sourceBrowser, win = window) {
+        if (!pos) return true;
+        const rect = typeof sourceBrowser?.getBoundingClientRect === "function"
+            ? sourceBrowser.getBoundingClientRect()
+            : null;
+        const hasRect = Boolean(rect && rect.width > 0 && rect.height > 0);
+
+        if (coordSpace === "screen") {
+            const wx = Number(win?.mozInnerScreenX);
+            const wy = Number(win?.mozInnerScreenY);
+            if (Number.isFinite(wx) && Number.isFinite(wy)) {
+                if (hasRect) {
+                    const left = wx + rect.left;
+                    const top = wy + rect.top;
+                    return pos.x >= left && pos.y >= top &&
+                        pos.x <= left + rect.width && pos.y <= top + rect.height;
+                }
+                const w = Number(win?.innerWidth) || 0;
+                const h = Number(win?.innerHeight) || 0;
+                if (w > 0 && h > 0) {
+                    return pos.x >= wx && pos.y >= wy && pos.x <= wx + w && pos.y <= wy + h;
+                }
+            }
+            return true;
+        }
+
+        if (hasRect) {
+            return pos.x >= rect.left && pos.y >= rect.top &&
+                pos.x <= rect.left + rect.width && pos.y <= rect.top + rect.height;
+        }
+        const w = Number(win?.innerWidth) || 0;
+        const h = Number(win?.innerHeight) || 0;
+        return pos.x >= 0 && pos.y >= 0 && (!w || pos.x <= w) && (!h || pos.y <= h);
+    }
+
+    function isEditableElement(node) {
+        const el = node && node.nodeType === 1 ? node : node?.parentElement;
+        return Boolean(el?.closest?.("input, textarea, select, [contenteditable=''], [contenteditable='true']"));
+    }
+
+    function isWindowOriginPoint(event, coordSpace, win = window) {
+        if (!event || coordSpace !== "screen") return false;
+        const wx = Number(win?.mozInnerScreenX);
+        const wy = Number(win?.mozInnerScreenY);
+        if (!Number.isFinite(wx) || !Number.isFinite(wy)) return false;
+        return Math.abs(event.screenX - wx) <= 1 && Math.abs(event.screenY - wy) <= 1;
+    }
+
+    // Gecko macOS nsDragSession::EndAsStale() (widget/cocoa/nsDragService.mm) leaves mEndDragPoint at (0,0)
+    // -> screen=(mozInnerScreenX, mozInnerScreenY) and forces mozUserCancelled=true even on a normal release.
+    function isStaleMacDragEnd(event, state, win = window) {
+        if (!event || !state) return false;
+        if (!event.dataTransfer?.mozUserCancelled || state.escapedByUser) return false;
+        if (!state.hadDragOver || !state.lastInsideViewport) return false;
+        return isWindowOriginPoint(event, state.coordSpace, win);
+    }
+
     window.__xcDragAndGo = {
+        version: VERSION,
         calcDirection,
         matchRule,
         getRules,
         formatDir,
         formatMarkdownLink,
-        describeInvalidState
+        describeInvalidState,
+        resolveDataTransferPayload,
+        isInsideBrowserViewport,
+        isStaleMacDragEnd
     };
 
-    // Content-process frame script: handles remote/Fission drag events + HiDPI upright favicon preview
-    const FRAME_SCRIPT = `(function () {
-        if (globalThis.__xcDragGoFrameReady) return;
-        globalThis.__xcDragGoFrameReady = true;
-
-        const MIN_DISTANCE = ${MIN_DISTANCE};
-        const DIAGONAL_DISTANCE = ${DIAGONAL_DISTANCE};
-        const IMAGE_LINK_RE = ${IMAGE_LINK_RE.toString()};
-        const TEXT_LINK_RE = ${TEXT_LINK_RE.toString()};
-        const MSG_STATE = ${JSON.stringify(MSG_STATE)};
-        const MSG_EXEC = ${JSON.stringify(MSG_EXEC)};
-        const MSG_CANCEL = ${JSON.stringify(MSG_CANCEL)};
-
-        let dragState = null;
+    // Optional visual-only content hook: draws a crisp HiDPI upright favicon card on dragstart (bypasses Bug 1999505).
+    // Completely decoupled from drag tracking/execution so OOP iframes, PDFs, and internal pages still work via parent listeners.
+    const PREVIEW_FRAME_SCRIPT = `(function () {
+        if (globalThis.__xcDragGoPreviewReady) return;
+        globalThis.__xcDragGoPreviewReady = true;
 
         function isEditable(node) {
             const el = node && node.nodeType === 1 ? node : node?.parentElement;
@@ -171,142 +344,6 @@
                 .trim();
         }
 
-        function isSelectionInside(sel, node) {
-            if (!sel || sel.isCollapsed || !sel.rangeCount || !node) return false;
-            try {
-                const range = sel.getRangeAt(0);
-                return Boolean(node.contains?.(range.commonAncestorContainer));
-            } catch {
-                return false;
-            }
-        }
-
-        function resolveDragPayload(event) {
-            const target = event.composedTarget || event.originalTarget || event.target;
-            const el = target && target.nodeType === 1 ? target : target?.parentElement;
-            if (isEditable(target) || isCustomDraggableWidget(el)) return null;
-
-            const accel = Boolean(event.ctrlKey || event.metaKey);
-            const imgEl = el?.closest?.("img[src]") || null;
-            const linkEl = el?.closest?.("a[href]") || null;
-            const win = el?.ownerDocument?.defaultView || content;
-            const sel = win?.getSelection?.() || null;
-            const selected = (sel?.toString?.() || "").trim();
-
-            if (linkEl && linkEl.href && !/^javascript:/i.test(linkEl.href)) {
-                const linkText = extractCleanLinkTitle(linkEl);
-                const fullText = (linkEl.innerText || linkEl.textContent || "").trim();
-                if (selected && fullText && selected.length < fullText.length && isSelectionInside(sel, linkEl)) {
-                    return { type: "text", value: selected, linkText: "" };
-                }
-                if (imgEl && accel) {
-                    const src = imgEl.currentSrc || imgEl.src;
-                    if (src) return { type: "image", value: src, linkText: "" };
-                }
-                return { type: "link", value: linkEl.href, linkText: linkText || linkEl.href };
-            }
-
-            if (imgEl) {
-                const src = imgEl.currentSrc || imgEl.src;
-                if (src) return { type: "image", value: src, linkText: "" };
-            }
-
-            if (!selected) {
-                const dt = event.dataTransfer;
-                const mozUrl = (dt?.getData("text/x-moz-url") || "").trim();
-                if (mozUrl) {
-                    const [rawUrl, rawTitle] = mozUrl.split(/\\r?\\n/);
-                    const cleanUrl = (rawUrl || "").trim();
-                    if (/^(?:https?|ftp):\\/\\//i.test(cleanUrl)) {
-                        if (IMAGE_LINK_RE.test(cleanUrl)) {
-                            return { type: "image", value: cleanUrl, linkText: "" };
-                        }
-                        return { type: "link", value: cleanUrl, linkText: (rawTitle || "").trim() || cleanUrl };
-                    }
-                }
-                const uriList = (dt?.getData("text/uri-list") || "")
-                    .split(/\\r?\\n/)
-                    .map(s => s.trim())
-                    .find(s => s && !s.startsWith("#"));
-                if (uriList && /^(?:https?|ftp):\\/\\//i.test(uriList)) {
-                    if (IMAGE_LINK_RE.test(uriList)) {
-                        return { type: "image", value: uriList, linkText: "" };
-                    }
-                    return { type: "link", value: uriList, linkText: uriList };
-                }
-            }
-
-            const text = selected || (event.dataTransfer?.getData("text/plain") || "").trim();
-            if (!text) return null;
-            if (IMAGE_LINK_RE.test(text)) {
-                return { type: "image", value: text.startsWith("//") ? "https:" + text : text, linkText: "" };
-            }
-            if (TEXT_LINK_RE.test(text)) {
-                const normalized = /^(?:https?|ftp):\\/\\//i.test(text) ? text : "https://" + text;
-                return { type: "link", value: normalized, linkText: text };
-            }
-            return { type: "text", value: text, linkText: "" };
-        }
-
-        function calcDirection(dx, dy) {
-            const dist = Math.hypot(dx, dy);
-            if (dist < MIN_DISTANCE) {
-                return { dir: "", cardinal: "", dist, tooShort: true };
-            }
-            const angle = (Math.atan2(-dy, dx) * 180 / Math.PI + 360) % 360;
-            let cardinal = "R";
-            if (angle >= 45 && angle < 135) cardinal = "U";
-            else if (angle >= 135 && angle < 225) cardinal = "L";
-            else if (angle >= 225 && angle < 315) cardinal = "D";
-
-            let diagonal = "";
-            if (dist >= DIAGONAL_DISTANCE) {
-                if (angle >= 30 && angle < 60) diagonal = "UR";
-                else if (angle >= 120 && angle < 150) diagonal = "UL";
-                else if (angle >= 210 && angle < 240) diagonal = "DL";
-                else if (angle >= 300 && angle < 330) diagonal = "DR";
-            }
-            return { dir: diagonal || cardinal, cardinal, dist, tooShort: false };
-        }
-
-        // Keep start/move/drop/end in one consistent coordinate space so Firefox dragend clientX=0 (Bug 505521) never mixes screen and client coords
-        function pickCoordSpace(event) {
-            return (event.screenX || event.screenY) ? "screen" : "client";
-        }
-
-        function readCoords(event, space) {
-            if (space === "screen") {
-                return (event.screenX || event.screenY) ? { x: event.screenX, y: event.screenY } : null;
-            }
-            return (event.clientX || event.clientY) ? { x: event.clientX, y: event.clientY } : null;
-        }
-
-        function isInsideContentViewport(event, state) {
-            const w = Number(content?.innerWidth) || 0;
-            const h = Number(content?.innerHeight) || 0;
-            if ((event.screenX || event.screenY) && w > 0 && h > 0) {
-                const wx = Number(content?.mozInnerScreenX);
-                const wy = Number(content?.mozInnerScreenY);
-                if (Number.isFinite(wx) && Number.isFinite(wy)) {
-                    return event.screenX >= wx && event.screenY >= wy &&
-                        event.screenX <= wx + w && event.screenY <= wy + h;
-                }
-            }
-            if (state.leftDocument) return false;
-            const cx = (event.clientX || event.clientY) ? event.clientX : state.lastClientX;
-            const cy = (event.clientX || event.clientY) ? event.clientY : state.lastClientY;
-            if (cx === null || cy === null) return true;
-            return cx >= 0 && cy >= 0 && (!w || cx <= w) && (!h || cy <= h);
-        }
-
-        function pickAllowedDropEffect(dt) {
-            const allowed = String(dt?.effectAllowed || "all").toLowerCase();
-            if (allowed === "all" || allowed === "uninitialized" || allowed.includes("copy")) return "copy";
-            if (allowed.includes("link")) return "link";
-            if (allowed.includes("move")) return "move";
-            return "copy";
-        }
-
         function findLinkIconElement(linkEl) {
             if (!linkEl || linkEl.nodeType !== 1) return null;
             const isLoadedIcon = (img, maxVisual) => {
@@ -319,10 +356,8 @@
                 const h = rect?.height || nh;
                 return w > 0 && h > 0 && Math.max(w, h) <= maxVisual;
             };
-
             const innerIcon = Array.from(linkEl.querySelectorAll?.("img") || []).find(img => isLoadedIcon(img, 48));
             if (innerIcon) return innerIcon;
-
             const parent = linkEl.parentElement;
             if (parent && parent.querySelectorAll?.("a[href]")?.length <= 2) {
                 const siblingIcon = Array.from(parent.querySelectorAll?.("img") || [])
@@ -332,40 +367,52 @@
             return null;
         }
 
-        // Draw a crisp HiDPI upright card (with site favicon when present) to bypass Firefox Bug 1999505
-        function setUprightDragImage(event, payload) {
+        function setUprightDragImage(event) {
             const dt = event?.dataTransfer;
-            if (!dt || typeof dt.setDragImage !== "function" || !payload || payload.type === "image") return;
+            if (!dt || typeof dt.setDragImage !== "function") return;
+            const target = event.composedTarget || event.originalTarget || event.target;
+            const el = target && target.nodeType === 1 ? target : target?.parentElement;
+            if (isEditable(target) || isCustomDraggableWidget(el)) return;
+
+            const imgEl = el?.closest?.("img[src]") || null;
+            const linkEl = el?.closest?.("a[href]") || null;
+            if (imgEl && (!linkEl || event.ctrlKey || event.metaKey)) return;
+
+            const doc = (target && target.nodeType === 9 ? target : target?.ownerDocument) || content?.document;
+            const win = doc?.defaultView || content;
+            if (!doc) return;
+
+            const selected = (win?.getSelection?.()?.toString?.() || "").trim();
+            let primary = "";
+            let secondary = "";
+            let iconEl = null;
+
+            if (linkEl && linkEl.href && !/^javascript:/i.test(linkEl.href)) {
+                primary = (extractCleanLinkTitle(linkEl) || linkEl.href).replace(/\\s+/g, " ").trim();
+                try {
+                    const u = new URL(linkEl.href);
+                    secondary = u.hostname.replace(/^www\\./i, "") + (u.pathname !== "/" ? u.pathname : "");
+                } catch {
+                    secondary = linkEl.href;
+                }
+                iconEl = findLinkIconElement(linkEl);
+            } else if (selected) {
+                primary = selected.replace(/\\s+/g, " ").trim();
+            } else {
+                return;
+            }
+            if (!primary) return;
+
             try {
-                const target = event.composedTarget || event.originalTarget || event.target;
-                const el = target && target.nodeType === 1 ? target : target?.parentElement;
-                const doc = (target && target.nodeType === 9 ? target : target?.ownerDocument) || content?.document;
-                const win = doc?.defaultView || content;
-                if (!doc) return;
                 const dark = Boolean(win?.matchMedia?.("(prefers-color-scheme: dark)")?.matches);
                 // Gecko Bug 1907668: DrawDragForImage treats canvas pixel dimensions as device pixels
                 const dpr = Math.max(1, Math.min(3, Number(win?.devicePixelRatio) || 1));
                 const fontFamily = '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-                const linkEl = payload.type === "link" ? (el?.closest?.("a[href]") || null) : null;
-                const iconEl = findLinkIconElement(linkEl);
                 const maxW = iconEl ? 324 : 300;
                 const padX = 12;
                 const iconOuter = 26;
                 const iconGap = 10;
                 const textX = iconEl ? (padX + iconOuter + iconGap) : padX;
-
-                const primary = (payload.type === "link" ? (payload.linkText || payload.value) : payload.value)
-                    .replace(/\\s+/g, " ")
-                    .trim();
-                let secondary = "";
-                if (payload.type === "link") {
-                    try {
-                        const u = new URL(payload.value);
-                        secondary = u.hostname.replace(/^www\\./i, "") + (u.pathname !== "/" ? u.pathname : "");
-                    } catch {
-                        secondary = payload.value;
-                    }
-                }
 
                 const canvas = doc.createElementNS("http://www.w3.org/1999/xhtml", "canvas");
                 const ctx = canvas.getContext("2d");
@@ -449,169 +496,13 @@
                 }
 
                 dt.setDragImage(canvas, 14, Math.round(boxH / 2));
-            } catch (err) {
-                try { console.warn("[DragAndGo] setUprightDragImage failed:", err); } catch {}
-            }
+            } catch {}
         }
 
-        function clearDrag(notify) {
-            dragState = null;
-            if (notify) sendAsyncMessage(MSG_CANCEL, {});
-        }
-
-        function dispatchExec(state, vec, mods) {
-            state.handled = true;
-            sendAsyncMessage(MSG_EXEC, {
-                type: state.type,
-                value: state.value,
-                linkText: state.linkText,
-                pageHost: state.pageHost,
-                dir: vec.dir,
-                cardinal: vec.cardinal,
-                tooShort: vec.tooShort,
-                hadActiveDir: state.hadActiveDir,
-                shiftKey: Boolean(mods.shiftKey),
-                ctrlKey: Boolean(mods.ctrlKey),
-                metaKey: Boolean(mods.metaKey)
-            });
-        }
-
-        // System-group bubble dragstart: respects page preventDefault, immune to page stopPropagation/setDragImage override
         addEventListener("dragstart", (event) => {
             if (event.defaultPrevented) return;
-            const payload = resolveDragPayload(event);
-            if (!payload) return;
-
-            setUprightDragImage(event, payload);
-
-            let pageHost = "";
-            try { pageHost = content.location?.host || ""; } catch {}
-            const coordSpace = pickCoordSpace(event);
-            const pos = readCoords(event, coordSpace) || { x: 0, y: 0 };
-            const hasClient = Boolean(event.clientX || event.clientY);
-            dragState = {
-                ...payload,
-                pageHost,
-                coordSpace,
-                startX: pos.x,
-                startY: pos.y,
-                lastX: pos.x,
-                lastY: pos.y,
-                lastClientX: hasClient ? event.clientX : null,
-                lastClientY: hasClient ? event.clientY : null,
-                lastShift: Boolean(event.shiftKey),
-                lastCtrl: Boolean(event.ctrlKey),
-                lastMeta: Boolean(event.metaKey),
-                hadActiveDir: false,
-                handled: false,
-                leftDocument: false,
-                overEditable: false
-            };
+            setUprightDragImage(event);
         }, { mozSystemGroup: true });
-
-        const SYS_CAPTURE = { capture: true, mozSystemGroup: true };
-
-        function handleDragTarget(event, emitState) {
-            if (!dragState) return;
-            dragState.leftDocument = false;
-            const target = event.composedTarget || event.originalTarget || event.target;
-            if (isEditable(target)) {
-                if (!dragState.overEditable) {
-                    dragState.overEditable = true;
-                    sendAsyncMessage(MSG_CANCEL, {});
-                }
-                return;
-            }
-            dragState.overEditable = false;
-            event.preventDefault();
-            event.stopPropagation();
-            try { event.dataTransfer.dropEffect = pickAllowedDropEffect(event.dataTransfer); } catch {}
-
-            const pos = readCoords(event, dragState.coordSpace);
-            if (pos) {
-                dragState.lastX = pos.x;
-                dragState.lastY = pos.y;
-            }
-            if (event.clientX || event.clientY) {
-                dragState.lastClientX = event.clientX;
-                dragState.lastClientY = event.clientY;
-            }
-            dragState.lastShift = Boolean(event.shiftKey);
-            dragState.lastCtrl = Boolean(event.ctrlKey);
-            dragState.lastMeta = Boolean(event.metaKey);
-
-            if (!emitState || !pos) return;
-            const vec = calcDirection(pos.x - dragState.startX, pos.y - dragState.startY);
-            if (!vec.tooShort) dragState.hadActiveDir = true;
-            if (!vec.tooShort || dragState.hadActiveDir) {
-                sendAsyncMessage(MSG_STATE, {
-                    type: dragState.type,
-                    dir: vec.dir,
-                    cardinal: vec.cardinal,
-                    tooShort: vec.tooShort,
-                    shiftKey: dragState.lastShift,
-                    ctrlKey: dragState.lastCtrl,
-                    metaKey: dragState.lastMeta
-                });
-            }
-        }
-
-        addEventListener("dragenter", (event) => handleDragTarget(event, false), SYS_CAPTURE);
-        addEventListener("dragover", (event) => handleDragTarget(event, true), SYS_CAPTURE);
-
-        addEventListener("dragleave", (event) => {
-            if (!dragState || event.relatedTarget) return;
-            const cx = event.clientX;
-            const cy = event.clientY;
-            const w = Number(content?.innerWidth) || 0;
-            const h = Number(content?.innerHeight) || 0;
-            // Crossing into an OOP ad iframe fires dragleave with relatedTarget=null while still well inside the viewport
-            const leftViewport = (cx === 0 && cy === 0)
-                ? !isInsideContentViewport(event, { ...dragState, leftDocument: false })
-                : (cx <= 0 || cy <= 0 || (w > 0 && cx >= w) || (h > 0 && cy >= h));
-            if (leftViewport) {
-                dragState.leftDocument = true;
-                sendAsyncMessage(MSG_CANCEL, {});
-            }
-        }, SYS_CAPTURE);
-
-        addEventListener("drop", (event) => {
-            if (!dragState) return;
-            const state = dragState;
-            const target = event.composedTarget || event.originalTarget || event.target;
-            if (state.overEditable || isEditable(target)) {
-                clearDrag(true);
-                return;
-            }
-            const pos = readCoords(event, state.coordSpace) || { x: state.lastX, y: state.lastY };
-            const vec = calcDirection(pos.x - state.startX, pos.y - state.startY);
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            dispatchExec(state, vec, event);
-            dragState = null;
-        }, SYS_CAPTURE);
-
-        addEventListener("dragend", (event) => {
-            const state = dragState;
-            if (!state) return;
-            const cancelled = Boolean(event.dataTransfer?.mozUserCancelled);
-            const pos = readCoords(event, state.coordSpace) || { x: state.lastX, y: state.lastY };
-            const insideViewport = isInsideContentViewport(event, state);
-
-            if (!state.handled && !state.overEditable && !cancelled && insideViewport) {
-                const vec = calcDirection(pos.x - state.startX, pos.y - state.startY);
-                if (!vec.tooShort) {
-                    dispatchExec(state, vec, {
-                        shiftKey: event.shiftKey || state.lastShift,
-                        ctrlKey: event.ctrlKey || state.lastCtrl,
-                        metaKey: event.metaKey || state.lastMeta
-                    });
-                    dragState = null;
-                    return;
-                }
-            }
-            clearDrag(!state.handled);
-        }, SYS_CAPTURE);
     })();`;
 
     const TOOLTIP_CSS = `
@@ -676,7 +567,7 @@
     }
 
     function openTargetUrl(url, where = "tab", extra = {}) {
-        if (!url || !/^(?:https?|ftp):\/\//i.test(url)) return null;
+        if (!url || !HTTP_FTP_RE.test(url)) return null;
         const { postData = null, sourceBrowser = null } = extra;
         const browser = sourceBrowser || window.gBrowser?.selectedBrowser;
         const isPrivate = typeof PrivateBrowsingUtils !== "undefined"
@@ -731,13 +622,16 @@
     function init() {
         window.UCDragAndGo?.destroy?.();
 
-        const mm = window.messageManager;
-        if (!mm || !window.gBrowser) return;
+        const gBrowser = window.gBrowser;
+        const tabpanels = gBrowser?.tabpanels;
+        if (!gBrowser || !tabpanels) return;
 
         const rules = getRules(isZh());
         let styleEl = null;
         let tooltipEl = null;
         let hideTimer = null;
+        let dragState = null;
+        let activeListenersBound = false;
 
         function ensureTooltip() {
             if (!styleEl || !styleEl.isConnected) {
@@ -771,6 +665,20 @@
         function hideTooltip() {
             window.clearTimeout(hideTimer);
             if (tooltipEl) tooltipEl.dataset.visible = "false";
+        }
+
+        function resolveSourceBrowser(event) {
+            const rawTarget = event.originalTarget || event.target;
+            const el = rawTarget && rawTarget.nodeType === 1 ? rawTarget : rawTarget?.parentElement;
+            if (!el) return null;
+            if (el.localName === "browser") return el;
+            // Non-remote content inside <browser> (e.g. about:preferences) belongs to a child document, not browser.xhtml;
+            // chrome controls inside tabpanels (such as FindBar inputs) share browser.xhtml's document and are ignored.
+            if (el.ownerDocument && el.ownerDocument !== document) {
+                if (isEditableElement(el)) return null;
+                return gBrowser.selectedBrowser || null;
+            }
+            return null;
         }
 
         async function executePayload(data, sourceBrowser = null) {
@@ -811,7 +719,7 @@
                 case "siteSearch": {
                     let host = data.pageHost || "";
                     if (!host) {
-                        try { host = (sourceBrowser?.currentURI || window.gBrowser.currentURI)?.host || ""; } catch {}
+                        try { host = (sourceBrowser?.currentURI || gBrowser.currentURI)?.host || ""; } catch {}
                     }
                     await searchText(host ? `site:${host} ${data.value}` : data.value, rule.where, openExtra);
                     break;
@@ -828,46 +736,194 @@
             return true;
         }
 
-        const onState = (msg) => {
-            const data = msg?.data;
-            if (!data?.type) return;
-            const zh = isZh();
-            if (data.tooShort || !data.dir) {
-                showTooltip(describeInvalidState(data.type, "", data, "short", zh, false), { muted: true });
+        function setActiveDragListeners(enable) {
+            if (enable === activeListenersBound) return;
+            const method = enable ? "addEventListener" : "removeEventListener";
+            window[method]("dragover", onDragOver, true);
+            window[method]("dragleave", onDragLeave, true);
+            window[method]("drop", onDrop, true);
+            window[method]("dragend", onDragEnd, true);
+            window[method]("keydown", onKeyDown, true);
+            activeListenersBound = enable;
+        }
+
+        function clearDrag(shouldHideTooltip = true) {
+            dragState = null;
+            setActiveDragListeners(false);
+            if (shouldHideTooltip) hideTooltip();
+        }
+
+        function onKeyDown(event) {
+            if (!dragState) return;
+            if (event.key === "Escape") {
+                dragState.escapedByUser = true;
+                hideTooltip();
+            }
+        }
+
+        function onDragLeave(event) {
+            if (!dragState || event.relatedTarget) return;
+            // On macOS, Cocoa's draggingExited: fires eDragExit -> dragleave(relatedTarget=null) at the
+            // interior release coordinates right before dragend; only treat it as leaving the viewport
+            // when the event reports a real non-origin coordinate outside the browser viewport.
+            const pos = readCoords(event, dragState.coordSpace);
+            if (!pos || isWindowOriginPoint(event, dragState.coordSpace, window)) return;
+            if (isInsideBrowserViewport(pos, dragState.coordSpace, dragState.sourceBrowser, window)) return;
+            dragState.lastInsideViewport = false;
+            hideTooltip();
+        }
+
+        function onDragStart(event) {
+            const sourceBrowser = resolveSourceBrowser(event);
+            if (!sourceBrowser) return;
+
+            const payload = resolveDataTransferPayload(event.dataTransfer, {
+                accel: Boolean(event.ctrlKey || event.metaKey),
+                DOMParserCtor: window.DOMParser || globalThis.DOMParser
+            });
+            if (!payload) return;
+
+            // Disable macOS slide-back fail animation (nsDragService.mm) so releasing an unaccepted
+            // super-drag ends immediately instead of racing with handleMouseMoved -> EndAsStale().
+            try { event.dataTransfer.mozShowFailAnimation = false; } catch {}
+
+            let pageHost = "";
+            try { pageHost = (sourceBrowser.currentURI || gBrowser.currentURI)?.host || ""; } catch {}
+            const coordSpace = pickCoordSpace(event);
+            const pos = readCoords(event, coordSpace) || { x: 0, y: 0 };
+
+            dragState = {
+                ...payload,
+                sourceBrowser,
+                pageHost,
+                coordSpace,
+                startX: pos.x,
+                startY: pos.y,
+                lastX: pos.x,
+                lastY: pos.y,
+                lastShift: Boolean(event.shiftKey),
+                lastCtrl: Boolean(event.ctrlKey),
+                lastMeta: Boolean(event.metaKey),
+                hadActiveDir: false,
+                hadDragOver: false,
+                lastInsideViewport: true,
+                escapedByUser: false
+            };
+            setActiveDragListeners(true);
+        }
+
+        function onDragOver(event) {
+            if (!dragState) return;
+            dragState.lastShift = Boolean(event.shiftKey);
+            dragState.lastCtrl = Boolean(event.ctrlKey);
+            dragState.lastMeta = Boolean(event.metaKey);
+
+            const pos = readCoords(event, dragState.coordSpace);
+            if (!pos) return;
+            dragState.hadDragOver = true;
+
+            if (!isInsideBrowserViewport(pos, dragState.coordSpace, dragState.sourceBrowser, window)) {
+                dragState.lastInsideViewport = false;
+                hideTooltip();
                 return;
             }
-            const rule = matchRule(rules, data.type, data.dir, data);
-            if (rule) {
-                showTooltip(`${formatDir(rule.dir, data)} ${rule.label}`);
-            } else {
-                showTooltip(describeInvalidState(data.type, data.dir, data, "unbound", zh, false), { muted: true });
+
+            dragState.lastInsideViewport = true;
+            dragState.lastX = pos.x;
+            dragState.lastY = pos.y;
+
+            const vec = calcDirection(pos.x - dragState.startX, pos.y - dragState.startY);
+            if (!vec.tooShort) dragState.hadActiveDir = true;
+            if (!vec.tooShort || dragState.hadActiveDir) {
+                const zh = isZh();
+                const mods = {
+                    shiftKey: dragState.lastShift,
+                    ctrlKey: dragState.lastCtrl,
+                    metaKey: dragState.lastMeta
+                };
+                if (vec.tooShort || !vec.dir) {
+                    showTooltip(describeInvalidState(dragState.type, "", mods, "short", zh, false), { muted: true });
+                    return;
+                }
+                const rule = matchRule(rules, dragState.type, vec.dir, { ...mods, cardinal: vec.cardinal });
+                if (rule) {
+                    showTooltip(`${formatDir(rule.dir, mods)} ${rule.label}`);
+                } else {
+                    showTooltip(describeInvalidState(dragState.type, vec.dir, mods, "unbound", zh, false), { muted: true });
+                }
             }
-        };
+        }
 
-        const onCancel = () => hideTooltip();
+        function onDrop(event) {
+            if (!dragState) return;
+            const rawTarget = event.originalTarget || event.target;
+            const targetEl = rawTarget && rawTarget.nodeType === 1 ? rawTarget : rawTarget?.parentElement;
+            const dropEffect = String(event.dataTransfer?.dropEffect || "none").toLowerCase();
+            // Always yield when dropped onto browser chrome UI (URL bar, bookmarks, Sidebery, findbar)
+            // or when an in-page drop target (<input>, textarea, dropzone) explicitly accepted the drop.
+            if (targetEl?.localName !== "browser" || dropEffect !== "none") {
+                clearDrag(true);
+            }
+        }
 
-        const onExec = async (msg) => {
+        async function onDragEnd(event) {
+            const state = dragState;
+            if (!state) return;
+            clearDrag(false);
+
+            const staleMacEnd = isStaleMacDragEnd(event, state, window);
+            const cancelled = state.escapedByUser || (Boolean(event.dataTransfer?.mozUserCancelled) && !staleMacEnd);
+            const dropEffect = String(event.dataTransfer?.dropEffect || "none").toLowerCase();
+            if (cancelled || dropEffect !== "none") {
+                hideTooltip();
+                return;
+            }
+
+            const useLastOver = staleMacEnd || (state.hadDragOver && isWindowOriginPoint(event, state.coordSpace, window));
+            const pos = useLastOver
+                ? { x: state.lastX, y: state.lastY }
+                : (readCoords(event, state.coordSpace) || { x: state.lastX, y: state.lastY });
+            if (!isInsideBrowserViewport(pos, state.coordSpace, state.sourceBrowser, window)) {
+                hideTooltip();
+                return;
+            }
+
+            const vec = calcDirection(pos.x - state.startX, pos.y - state.startY);
             try {
-                await executePayload(msg?.data, msg?.target || null);
+                await executePayload({
+                    type: state.type,
+                    value: state.value,
+                    linkText: state.linkText,
+                    pageHost: state.pageHost,
+                    dir: vec.dir,
+                    cardinal: vec.cardinal,
+                    tooShort: vec.tooShort,
+                    hadActiveDir: state.hadActiveDir,
+                    shiftKey: Boolean(event.shiftKey || state.lastShift),
+                    ctrlKey: Boolean(event.ctrlKey || state.lastCtrl),
+                    metaKey: Boolean(event.metaKey || state.lastMeta)
+                }, state.sourceBrowser);
             } catch (err) {
                 console.error("[DragAndGo] action failed:", err);
                 showTooltip(isZh() ? "拖拽动作执行失败" : "Drag action failed", { error: true, autoHide: true });
             }
-        };
+        }
 
-        const frameScriptUrl = `data:application/javascript;charset=utf-8,${encodeURIComponent(FRAME_SCRIPT)}`;
-        mm.addMessageListener(MSG_STATE, onState);
-        mm.addMessageListener(MSG_CANCEL, onCancel);
-        mm.addMessageListener(MSG_EXEC, onExec);
-        mm.loadFrameScript(frameScriptUrl, true);
+        tabpanels.addEventListener("dragstart", onDragStart, true);
+
+        const mm = window.messageManager;
+        const previewScriptUrl = `data:application/javascript;charset=utf-8,${encodeURIComponent(PREVIEW_FRAME_SCRIPT)}`;
+        try {
+            mm?.loadFrameScript?.(previewScriptUrl, true);
+        } catch {}
 
         const api = {
+            version: VERSION,
             executePayload,
             destroy() {
-                try { mm.removeMessageListener(MSG_STATE, onState); } catch {}
-                try { mm.removeMessageListener(MSG_CANCEL, onCancel); } catch {}
-                try { mm.removeMessageListener(MSG_EXEC, onExec); } catch {}
-                try { mm.removeDelayedFrameScript?.(frameScriptUrl); } catch {}
+                clearDrag(true);
+                try { tabpanels.removeEventListener("dragstart", onDragStart, true); } catch {}
+                try { mm?.removeDelayedFrameScript?.(previewScriptUrl); } catch {}
                 window.clearTimeout(hideTimer);
                 tooltipEl?.remove();
                 styleEl?.remove();
